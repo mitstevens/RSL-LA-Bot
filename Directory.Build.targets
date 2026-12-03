@@ -1,0 +1,27 @@
+<Project>
+  <!-- Projects that set GenerateBuildInfo get a RaidLABot.Shared.BuildInfo class holding this build's version,
+       so the plugin and the app can compare versions without a hand-written copy that could drift. -->
+  <Target Name="GenerateBuildInfo" BeforeTargets="CoreCompile" Condition="'$(GenerateBuildInfo)' == 'true'">
+    <PropertyGroup>
+      <BuildInfoFile>$(IntermediateOutputPath)BuildInfo.g.cs</BuildInfoFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <BuildInfoLine Include="// Generated from Directory.Build.props at build time. Do not edit." />
+      <BuildInfoLine Include="namespace RaidLABot.Shared%3B" />
+      <BuildInfoLine Include="internal static class BuildInfo" />
+      <BuildInfoLine Include="{" />
+      <BuildInfoLine Include="    /// &lt;summary&gt;Numeric version, e.g. 1.2.0.&lt;/summary&gt;" />
+      <BuildInfoLine Include="    public const string Number = &quot;$(VersionPrefix)&quot;%3B" />
+      <BuildInfoLine Include="    /// &lt;summary&gt;Version shown to the user, e.g. 1.2.0 or 1.2.0-dev for a development build.&lt;/summary&gt;" />
+      <BuildInfoLine Include="    public const string Version = &quot;$(Version)&quot;%3B" />
+      <BuildInfoLine Include="    /// &lt;summary&gt;GitHub repository the releases and updates come from.&lt;/summary&gt;" />
+      <BuildInfoLine Include="    public const string RepositoryUrl = &quot;$(RepositoryUrl)&quot;%3B" />
+      <BuildInfoLine Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(BuildInfoFile)" Lines="@(BuildInfoLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(BuildInfoFile)" />
+      <FileWrites Include="$(BuildInfoFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

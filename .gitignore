@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+app/
+*.user
+.vs/
+
+# Local, per-machine files (never commit):
+# your settings, roster and status
+data/
+# downloaded BepInEx
+downloads/
+installed-files.txt
+
+# Generated from the game's code on this machine (Plarium's class/method names) - not ours to publish
+tools/dump.txt
+
+# Release builds (release.ps1)
+out/

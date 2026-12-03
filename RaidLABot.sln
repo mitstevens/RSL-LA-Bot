@@ -1,0 +1,41 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{4D9C77A0-77EC-4852-9869-7956F871C801}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RaidLABot", "src\RaidLABot\RaidLABot.csproj", "{8FA32710-F2C0-4E90-AA61-E72EE573E35D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RaidLABotApp", "src\RaidLABotApp\RaidLABotApp.csproj", "{500468C6-8E83-4D88-AFB6-59D9D6FED508}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RaidLABot.Tests", "src\RaidLABot.Tests\RaidLABot.Tests.csproj", "{D584BBA1-1668-476B-B0AB-D25D201C179C}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{8FA32710-F2C0-4E90-AA61-E72EE573E35D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8FA32710-F2C0-4E90-AA61-E72EE573E35D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8FA32710-F2C0-4E90-AA61-E72EE573E35D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8FA32710-F2C0-4E90-AA61-E72EE573E35D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{500468C6-8E83-4D88-AFB6-59D9D6FED508}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{500468C6-8E83-4D88-AFB6-59D9D6FED508}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{500468C6-8E83-4D88-AFB6-59D9D6FED508}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{500468C6-8E83-4D88-AFB6-59D9D6FED508}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D584BBA1-1668-476B-B0AB-D25D201C179C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D584BBA1-1668-476B-B0AB-D25D201C179C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D584BBA1-1668-476B-B0AB-D25D201C179C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D584BBA1-1668-476B-B0AB-D25D201C179C}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{8FA32710-F2C0-4E90-AA61-E72EE573E35D} = {4D9C77A0-77EC-4852-9869-7956F871C801}
+		{500468C6-8E83-4D88-AFB6-59D9D6FED508} = {4D9C77A0-77EC-4852-9869-7956F871C801}
+		{D584BBA1-1668-476B-B0AB-D25D201C179C} = {4D9C77A0-77EC-4852-9869-7956F871C801}
+	EndGlobalSection
+EndGlobal

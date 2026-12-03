@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- In-game BepInEx plugin. It compiles against the BepInEx files and the interop assemblies BepInEx
+       generated from the game in Raid's folder, so it can only be built on a machine with the mod installed.
+       It is not copied into Raid here: the app installs the copy bundled with it (see build.ps1 / release.ps1). -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>RaidLABot</AssemblyName>
+    <RootNamespace>RaidLABot</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateBuildInfo>true</GenerateBuildInfo>
+    <RaidBuild>$(LOCALAPPDATA)\PlariumPlay\StandAloneApps\raid-shadow-legends\build</RaidBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- BepInEx runtime and the game's generated interop assemblies (provided at runtime, not copied). -->
+    <Reference Include="$(RaidBuild)\BepInEx\core\*.dll" Exclude="$(RaidBuild)\BepInEx\core\dobby.dll" Private="false" />
+    <Reference Include="$(RaidBuild)\BepInEx\interop\*.dll" Private="false" />
+  </ItemGroup>
+</Project>

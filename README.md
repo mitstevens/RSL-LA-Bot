@@ -1,0 +1,118 @@
+# Raid LA Bot
+
+Plays Raid: Shadow Legends **Live Arena** matches for you: starts a match, drafts from your pick
+order, bans from your ban list, picks your leader, turns on Auto, closes the result screen and
+starts the next match. It does not play the battle itself; the game's own Auto does that.
+
+> **Account risk.** Plarium's Terms of Use (section 3) prohibit modifying or reverse engineering
+> the game. No enforcement against tools like this is known, but Plarium can suspend accounts at
+> its discretion. Use at your own risk.
+
+## Installing
+
+1. Download `RaidLABot-win-Setup.exe` from the [latest release](https://github.com/mitstevens/RSL-LA-Bot/releases/latest) and run it.
+   The app isn't code-signed, so Windows SmartScreen warns about it: click **More info**, then **Run anyway**.
+   (If Windows **Smart App Control** is on, it blocks unsigned apps entirely and has to be turned off.)
+2. Close Raid, then click **Install** in the app's yellow bar. This adds the mod loader
+   ([BepInEx](https://github.com/BepInEx/BepInEx)) and the bot to Raid's folder.
+3. Start Raid. The **first** start takes a few minutes longer while BepInEx prepares, and Raid may look
+   frozen. After that the app connects by itself.
+
+**Updates:** the app checks GitHub for new versions and shows an **Update now** button. After an update,
+it brings the bot inside Raid up to date the next time Raid is closed. The window title shows the version.
+
+**Removing:** *Uninstall from Raid* (Options) takes the bot and BepInEx out of Raid. Uninstalling the app
+from Windows Settings does the same.
+
+## How it works
+
+| Part | What it is |
+|---|---|
+| `src/RaidLABot` | In-game plugin, loaded into Raid by [BepInEx 6](https://github.com/BepInEx/BepInEx) (IL2CPP). Hooks the Live Arena screens and presses the same buttons a player would. |
+| `src/RaidLABotApp` | Desktop app (WinForms): roster, pick/leader/ban lists, options, start/stop, live status, mod on/off switch, installing the mod into Raid, app updates. |
+| `src/Shared` | Settings/status file formats, compiled into both programs so they can't drift apart. |
+| `src/RaidLABot.Tests` | Unit tests for the app's pure logic (champion search, settings repair, mod switch, mod install/update/removal). |
+| `tools/Dump` | Developer tool: lists class/method names from BepInEx's generated interop assemblies. |
+
+### Versions and the mod in Raid
+The version is set once, in `Directory.Build.props`; the plugin and the app are both built with it.
+The app carries its own copy of everything it puts in Raid's folder (`mod\` beside the app: the pinned
+BepInEx build plus the plugin), and keeps Raid's copy identical to it (`ModPayload`, `RaidInstall`):
+- a first install only happens when the user clicks Install;
+- after that, whenever Raid is closed and any file differs, the app replaces it (`MainForm.CheckMod`);
+- the plugin reports its version in `status.json`; the app won't start a plugin whose version differs from its own;
+- if any game hook fails to install (Raid changed), the plugin refuses to start and the app says so;
+- five errors in a row stop the bot rather than letting it carry on blindly.
+
+The two programs talk only through JSON files in `%USERPROFILE%\RaidLABot\data`:
+
+| File | Written by | Purpose |
+|---|---|---|
+| `settings.json` | app | pick order, leaders, bans, limits, delays |
+| `control.json` | app | start / stop requests |
+| `status.json` | plugin | current screen, counts, recent activity (about once a second) |
+| `roster.json`, `champions.json` | plugin | your champions; every champion name (for the ban search) |
+
+### Bot loop (`Bot.cs`)
+A match runs from pressing Start until its result screens are closed:
+search -> draft (`DraftActions.cs`) -> battle (turn Auto on) -> close results -> random pause -> next match.
+It stops at the match limit, when out of tokens, or when Live Arena closes. If the Battle button is
+unavailable it waits up to 15 s first, since the button can be briefly off while the screen loads.
+**F8** in game starts/stops.
+
+Out of tokens with "use refills" on, `TokenRefill.cs` uses a refill the player already owns (Inbox),
+through the game's own refill popup. It only ever calls the popup's ApplyItem, never Purchase: it never spends gems.
+
+Results are counted in `GameState.RecordResult`, once per match: a battle fought to the end reports
+through the battle summary, a match the opponent leaves through the result overlay.
+
+### Draft (`DraftActions.cs`)
+On each of your turns it waits a random delay (min/max in Options), then:
+- **Pick:** taps champions from your pick order until the turn's slots are filled, skipping taken/locked ones.
+- **Ban:** taps the first enemy champion found in your ban list; otherwise the game's suggested ban stays.
+- **Leader:** taps the first of your leader list on your team; otherwise the game's choice stays.
+
+Every selection is verified before confirming. If it can't complete a selection, it confirms anyway and
+the game's auto-pick fills the rest, so a turn is never left to time out.
+
+### Logs
+`<Raid>\build\BepInEx\LogOutput.log`. Draft actions are labelled `[bot]` or `[you]`;
+**F7** in game writes a status snapshot.
+
+## Building
+
+Requires the .NET 8 SDK, and Raid with the bot installed, launched once so BepInEx has generated
+`BepInEx\interop` (the plugin compiles against those, which is also why releases are built locally
+rather than on GitHub).
+
+```powershell
+.\build.ps1     # runs the tests, puts a "-dev" build of the app in .\app
+```
+
+Opening `.\app\RaidLABot.exe` puts its dev copy of the bot into Raid (when Raid is closed). Opening the
+installed app afterwards puts the released version back. Only run one of the two at a time.
+
+## Releasing
+
+Needs [GitHub CLI](https://cli.github.com/) (signed in) and `dotnet tool install -g vpk` (same version as
+the Velopack package in `RaidLABotApp.csproj`).
+
+1. Raise `VersionPrefix` in `Directory.Build.props`.
+2. Commit and push.
+3. `.\release.ps1 -Notes "What changed"`
+
+The script refuses to release uncommitted or unpushed code, builds from the pushed commit, packages it with
+Velopack, and publishes it as a GitHub release. Installed apps offer it as an update.
+
+## Third-party software
+
+The app bundles BepInEx (LGPL-2.1, see `licenses/BepInEx-LICENSE.txt`; source at
+https://github.com/BepInEx/BepInEx) and Velopack (MIT).
+
+## Notes for maintainers
+
+- Hooks only attach to methods **declared** on the exact type (`Plugin.InstallHooks`). Patching an
+  inherited method hooks a shared base class and breaks every screen in the game.
+- Hooks run inside the game's own calls: they must never throw.
+- Il2Cpp nullable properties (e.g. `SelectedSlotIndex`) throw when empty; read plain flags instead.
+- Keep C# sources plain ASCII (build symbols from code points).
