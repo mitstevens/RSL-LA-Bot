@@ -4,9 +4,8 @@ Plays Raid: Shadow Legends **Live Arena** matches for you: starts a match, draft
 order, bans from your ban list, picks your leader, turns on Auto, closes the result screen and
 starts the next match. It does not play the battle itself; the game's own Auto does that.
 
-> **Account risk.** Plarium's Terms of Use (section 3) prohibit modifying or reverse engineering
-> the game. No enforcement against tools like this is known, but Plarium can suspend accounts at
-> its discretion. Use at your own risk.
+> **Account risk.** Plarium neither endorses nor officially approves third-party tools, and using one
+> could result in a ban. Use it at your own risk.
 
 ## Installing
 

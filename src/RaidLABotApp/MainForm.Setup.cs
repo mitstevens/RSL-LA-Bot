@@ -18,8 +18,8 @@ public sealed partial class MainForm
 
     const string RiskNotice =
         "Raid LA Bot plays Live Arena for you by modding the Raid game client on this PC.\n\n" +
-        "Plarium's Terms of Service don't allow third-party tools that automate the game. Using this bot " +
-        "can get your account suspended or banned. Use it at your own risk.\n\n" +
+        "Plarium neither endorses nor officially approves third-party tools, and using one could result in a ban. " +
+        "Use it at your own risk.\n\n" +
         "Do you want to continue?";
 
     /// <summary>Shows the risk notice until it has been accepted once. False if the user declines.</summary>
