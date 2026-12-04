@@ -36,7 +36,7 @@ public sealed partial class MainForm : Form
         raid = RaidInstall.Find(config.RaidFolder);
         var screen = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(int.MaxValue, int.MaxValue);
         Size = new Size(Math.Min(Px(1150), screen.Width), Math.Min(Px(800), screen.Height));
-        MinimumSize = new Size(Math.Min(Px(950), screen.Width), Math.Min(Px(640), screen.Height));
+        MinimumSize = new Size(Math.Min(Px(950), screen.Width), Math.Min(Px(760), screen.Height));
         Font = new Font("Segoe UI", 9.5f);
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -363,7 +363,7 @@ public sealed partial class MainForm : Form
             lblConnection.ForeColor = Color.Gray;
             lblStage.Text = modState == ModState.NotInstalled ? "Install the bot into Raid first (see above)."
                           : chkModEnabled.Checked || raid == null ? "Start Raid to connect."
-                          : "The bot is switched off (see Options).";
+                          : "The bot is switched off (see Bot in Raid).";
             lblCounts.Text = lblMessage.Text = "";
             return;
         }
@@ -372,7 +372,7 @@ public sealed partial class MainForm : Form
         lblConnection.ForeColor = status.Running ? Green : Amber;
         lblStage.Text = "Screen: " + status.Stage;
         lblCounts.Text = $"Matches: {status.MatchesStarted}    Wins: {status.Wins}    Losses: {status.Losses}";
-        lblMessage.Text = roster.Count == 0 ? "Loading your roster from the game..." : status.Message;
+        lblMessage.Text = roster.Count == 0 ? "Loading your roster from the game..." : status.Message.Trim();
 
         var recent = Enumerable.Reverse(status.Recent).ToList();
         bool changed = lstActivity.Items.Count != recent.Count ||

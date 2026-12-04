@@ -20,7 +20,7 @@ starts the next match. It does not play the battle itself; the game's own Auto d
 **Updates:** the app checks GitHub for new versions and shows an **Update now** button. After an update,
 it brings the bot inside Raid up to date the next time Raid is closed. The window title shows the version.
 
-**Removing:** *Uninstall from Raid* (Options) takes the bot and BepInEx out of Raid. Uninstalling the app
+**Removing:** *Uninstall from Raid* (top right) takes the bot and BepInEx out of Raid. Uninstalling the app
 from Windows Settings does the same.
 
 ## How it works

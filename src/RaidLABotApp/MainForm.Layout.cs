@@ -36,7 +36,9 @@ public sealed partial class MainForm
     TextBox txtBan = null!;
     // Options
     NumericUpDown numMaxMatches = null!, numMinDelay = null!, numMaxDelay = null!, numResultDelay = null!;
-    CheckBox chkModEnabled = null!, chkUseRefills = null!;
+    CheckBox chkUseRefills = null!;
+    // Bot in Raid
+    CheckBox chkModEnabled = null!;
     Label lblModNote = null!;
     Button btnRepair = null!, btnUninstall = null!;
 
@@ -44,10 +46,16 @@ public sealed partial class MainForm
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, Padding = new Padding(Px(10)) };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, Px(200)));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, Px(225)));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.Controls.Add(BuildBanner(), 0, 0);
-        root.Controls.Add(BuildStatusPanel(), 0, 1);
+
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(270)));
+        top.Controls.Add(BuildStatusPanel(), 0, 0);
+        top.Controls.Add(BuildModGroup(), 1, 0);
+        root.Controls.Add(top, 0, 1);
 
         var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 };
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
@@ -82,21 +90,26 @@ public sealed partial class MainForm
         lblConnection = new Label { AutoSize = true, Font = new Font(Font.FontFamily, 11f, FontStyle.Bold) };
         lblStage = new Label { AutoSize = true };
         lblCounts = new Label { AutoSize = true };
-        lblMessage = new Label { AutoSize = true, MaximumSize = new Size(Px(350), 0) };
+        // The message is the only part whose length varies: it gets the space left over and wraps within it,
+        // ending in "..." if it still doesn't fit (hovering shows all of it; the activity list has it too).
+        lblMessage = new Label { Dock = DockStyle.Fill, AutoEllipsis = true };
         btnStart = ColoredButton($"{Play}  Start", Green);
         btnStop = ColoredButton($"{StopSign}  Stop", Red);
         btnStart.Click += (_, _) => SendRunRequest(true);
         btnStop.Click += (_, _) => SendRunRequest(false);
 
-        var buttons = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+        var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, Px(4), 0, 0) };
         buttons.Controls.AddRange(new Control[] { btnStart, btnStop });
 
-        var footnote = new Label { Text = "Settings save automatically. F8 in game: start/stop.", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, Px(6), 3, 0) };
+        var footnote = new Label { Text = "Settings save automatically. F8 in game: start/stop.", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, Px(2), 3, 0) };
 
-        var left = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        left.Controls.AddRange(new Control[] { lblConnection, lblStage, lblCounts, lblMessage, buttons, footnote });
+        // Fixed-size rows above and below the message, so the buttons and footnote always stay in view.
+        var left = Rows((SizeType.AutoSize, 0), (SizeType.AutoSize, 0), (SizeType.AutoSize, 0), (SizeType.Percent, 100), (SizeType.AutoSize, 0), (SizeType.AutoSize, 0));
+        left.Margin = Padding.Empty;
+        Control[] parts = { lblConnection, lblStage, lblCounts, lblMessage, buttons, footnote };
+        for (int row = 0; row < parts.Length; row++) left.Controls.Add(parts[row], 0, row);
 
-        lstActivity = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, Font = new Font("Consolas", 9f), AccessibleName = "Activity" };
+        lstActivity = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true, Font = new Font("Consolas", 9f), AccessibleName = "Activity" };
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(370)));
@@ -104,6 +117,29 @@ public sealed partial class MainForm
         layout.Controls.Add(left, 0, 0);
         layout.Controls.Add(lstActivity, 1, 0);
         return Group("Status", layout);
+    }
+
+    /// <summary>The bot's installation in Raid: on/off switch, repair, uninstall.</summary>
+    Control BuildModGroup()
+    {
+        chkModEnabled = new CheckBox { Text = "Load the bot when Raid starts", AutoSize = true };
+        chkModEnabled.CheckedChanged += (_, _) => OnModSwitchChanged();
+        tips.SetToolTip(chkModEnabled, "When off, Raid starts completely unmodified. Takes effect the next time Raid starts.");
+        lblModNote = WrappingNote("");
+        btnRepair = new Button { Text = "Repair", AutoSize = true };
+        btnRepair.Click += (_, _) => InstallMod();
+        tips.SetToolTip(btnRepair, "Puts back any of the bot's files in Raid that are missing or changed. Raid must be closed.");
+        btnUninstall = new Button { Text = "Uninstall from Raid", AutoSize = true };
+        btnUninstall.Click += (_, _) => UninstallMod();
+        tips.SetToolTip(btnUninstall, "Removes the bot and its mod loader from Raid. Raid must be closed. Your settings are kept.");
+        var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, Px(4), 0, 0) };
+        buttons.Controls.AddRange(new Control[] { btnRepair, btnUninstall });
+
+        var layout = Rows((SizeType.AutoSize, 0), (SizeType.AutoSize, 0), (SizeType.AutoSize, 0));
+        layout.Controls.Add(chkModEnabled, 0, 0);
+        layout.Controls.Add(lblModNote, 0, 1);
+        layout.Controls.Add(buttons, 0, 2);
+        return Group("Bot in Raid", layout);
     }
 
     Control BuildRosterPanel()
@@ -156,7 +192,7 @@ public sealed partial class MainForm
 
     Control BuildBanAndOptionsPanel()
     {
-        var layout = Rows((SizeType.Percent, 48), (SizeType.Percent, 52));
+        var layout = Rows((SizeType.Percent, 50), (SizeType.Percent, 50));
         layout.Controls.Add(BuildBanGroup(), 0, 0);
         layout.Controls.Add(BuildOptionsGroup(), 0, 1);
         return layout;
@@ -185,9 +221,9 @@ public sealed partial class MainForm
         entry.Controls.Add(addBan, 1, 0);
 
         lstBans = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, AccessibleName = "Ban priority" };
-        var hint = new Label { Text = "None on the enemy team? The game's suggested ban is used.", Dock = DockStyle.Fill, ForeColor = Color.DimGray };
+        var hint = WrappingNote("None on the enemy team? The game's suggested ban is used.");
 
-        var layout = Rows((SizeType.Absolute, 32), (SizeType.Percent, 100), (SizeType.Absolute, 38), (SizeType.Absolute, 46));
+        var layout = Rows((SizeType.Absolute, 32), (SizeType.Percent, 100), (SizeType.Absolute, 38), (SizeType.AutoSize, 0));
         layout.Controls.Add(entry, 0, 0);
         layout.Controls.Add(lstBans, 0, 1);
         layout.Controls.Add(ListButtons(lstBans, () => settings.BanNames), 0, 2);
@@ -209,24 +245,15 @@ public sealed partial class MainForm
         tips.SetToolTip(numMinDelay, "Each pick, ban, leader choice and the pause before the next match waits a random time between min and max.");
         tips.SetToolTip(numMaxDelay, "Each pick, ban, leader choice and the pause before the next match waits a random time between min and max.");
 
-        chkUseRefills = new CheckBox { Text = "Use refills from my Inbox when out of tokens", AutoSize = true };
+        chkUseRefills = new CheckBox { Text = "Use Inbox refills when out of tokens", AutoSize = true };
         chkUseRefills.CheckedChanged += (_, _) => UpdateSetting(() => settings.UseOwnedRefills = chkUseRefills.Checked);
         tips.SetToolTip(chkUseRefills, "Uses Live Arena token refills you already own. Never buys refills with gems: with none left, the bot stops.");
 
-        chkModEnabled = new CheckBox { Text = "Load the bot when Raid starts", AutoSize = true };
-        chkModEnabled.CheckedChanged += (_, _) => OnModSwitchChanged();
-        tips.SetToolTip(chkModEnabled, "When off, Raid starts completely unmodified. Takes effect the next time Raid starts.");
-        lblModNote = new Label { AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(Px(300), 0) };
-        btnRepair = new Button { Text = "Repair", AutoSize = true };
-        btnRepair.Click += (_, _) => InstallMod();
-        tips.SetToolTip(btnRepair, "Puts back any of the bot's files in Raid that are missing or changed. Raid must be closed.");
-        btnUninstall = new Button { Text = "Uninstall from Raid", AutoSize = true };
-        btnUninstall.Click += (_, _) => UninstallMod();
-        tips.SetToolTip(btnUninstall, "Removes the bot and its mod loader from Raid. Raid must be closed. Your settings are kept.");
-        var modButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        modButtons.Controls.AddRange(new Control[] { btnRepair, btnUninstall });
+        var refillNote = WrappingNote("Never buys with gems.");
+        refillNote.Margin = new Padding(Px(20), 0, 3, Px(6));
 
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        // As tall as its contents, inside a panel that scrolls when the window is too short to show them all.
+        var table = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Px(80)));
         AddOption(table, "Max matches (0 = no limit)", numMaxMatches);
@@ -234,12 +261,18 @@ public sealed partial class MainForm
         AddOption(table, "Action delay, max (sec)", numMaxDelay);
         AddOption(table, "Result screen time (sec)", numResultDelay);
         AddFullRow(table, chkUseRefills);
-        AddFullRow(table, new Label { Text = "Never buys with gems.", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(Px(20), 0, 3, Px(6)) });
-        AddFullRow(table, chkModEnabled);
-        AddFullRow(table, lblModNote);
-        AddFullRow(table, modButtons);
-        return Group("Options", table);
+        AddFullRow(table, refillNote);
+
+        var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        scroller.Controls.Add(table);
+        return Group("Options", scroller);
     }
+
+    /// <summary>Grey note text that wraps to the width of its table column instead of running past it.</summary>
+    static Label WrappingNote(string text) => new()
+    {
+        Text = text, AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Right, ForeColor = Color.DimGray,
+    };
 
     // ---------------------------------------------------------------- Small layout helpers
 
@@ -254,6 +287,7 @@ public sealed partial class MainForm
     TableLayoutPanel Rows(params (SizeType Type, int Size)[] rows)
     {
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = rows.Length };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); // contents never widen the table past its space
         foreach (var (type, size) in rows)
             table.RowStyles.Add(new RowStyle(type, type == SizeType.Absolute ? Px(size) : size));
         return table;
