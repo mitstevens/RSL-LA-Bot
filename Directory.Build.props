@@ -1,8 +1,8 @@
-<Project>
+﻿<Project>
   <!-- Shared by every project. The bot's version lives here and nowhere else: the plugin, the app and the
        release (release.ps1) all take it from this file. Development builds (build.ps1) add "-dev". -->
   <PropertyGroup>
-    <VersionPrefix>1.0.1</VersionPrefix>
+    <VersionPrefix>1.0.2</VersionPrefix>
     <Product>Raid LA Bot</Product>
     <!-- Releases are published here, and the app downloads its updates from here. -->
     <RepositoryUrl>https://github.com/mitstevens/RSL-LA-Bot</RepositoryUrl>

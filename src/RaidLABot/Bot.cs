@@ -1,4 +1,6 @@
 using System;
+using Client.ViewModel.Contextes.LiveArenaDialog.Enums;
+using Client.ViewModel.Contextes.LiveArenaDialog.Tabs.Battle;
 using RaidLABot.Shared;
 
 namespace RaidLABot;
@@ -13,6 +15,8 @@ internal static class Bot
     const float MatchIdleTimeout = 90f;     // match considered over if nothing match-related is on screen this long
     const float AutoRetry = 2f;             // between attempts to turn on Auto
     const float BattleButtonWait = 15f;     // how long the Battle button may stay unavailable before the bot stops
+    const float DailyRewardWait = 20f;      // for the tokens to arrive after collecting the daily reward
+    const int DailyRewardTries = 2;
     const int RecentLines = 40;
 
     public static bool Running { get; private set; }
@@ -26,6 +30,15 @@ internal static class Bot
     static float matchStartedAt, lastMatchActivityAt, lobbyIdleSince = float.MinValue, nextMatchDelay;
     static float battleButtonUnavailableSince = float.MinValue;
     static int matchesCompleted;
+
+    // The free daily reward (see TryCollectDailyReward)
+    static float dailyRewardCollectedAt;
+    static int dailyRewardTries;
+    static bool dailyRewardGaveUp;
+
+    // Season points: read from the account; whether a season is on comes from the Live Arena screen.
+    static bool seasonOn;
+    static long? seasonPointsAtStart;
 
     // Auto battle
     static IntPtr autoLoggedForHud;
@@ -58,6 +71,9 @@ internal static class Bot
             matchInProgress = false;
             lobbyIdleSince = float.MinValue;
             battleButtonUnavailableSince = float.MinValue;
+            dailyRewardTries = 0;
+            dailyRewardGaveUp = false;
+            seasonPointsAtStart = status.SeasonPoints = null;
             DraftActions.Reset();
         }
         Note((run ? "Bot started" : "Bot stopped") + (reason != null ? $" ({reason})" : ""));
@@ -200,6 +216,7 @@ internal static class Bot
         matchInProgress = false;
         matchesCompleted++;
         lobbyIdleSince = float.MinValue;
+        UpdateSeasonPoints();
         Note($"match {matchesCompleted} {how} (wins {GameState.Wins}, losses {GameState.Losses})");
         var max = Ipc.Settings.MaxMatches;
         if (max > 0 && matchesCompleted >= max) SetRunning(false, $"finished {max} match{(max == 1 ? "" : "es")}");
@@ -217,7 +234,12 @@ internal static class Bot
             lobbyIdleSince = now; // give the reward popup time before the next attempt
             return;
         }
+        UpdateSeasonPoints();
         double? tokens = GameData.LiveArenaTokens();
+        // Out of tokens: first the free daily reward, then (below) a refill the player owns, else stop.
+        // Checked before the Battle button, which the game may disable while there are no tokens.
+        if (tokens is < 1 && TryCollectDailyReward(lobby, now)) return;
+
         bool buttonEnabled = lobby._battleButtonEnabled.Value;
         if (buttonState != 1 || !buttonEnabled)
         {
@@ -254,6 +276,46 @@ internal static class Bot
         Plugin.Logger.LogInfo($"  tokens before match: {tokens?.ToString("0.##") ?? "unknown"}");
         MarkMatchStarted(settings, now);
         lobby.MatchMakingClick();
+    }
+
+    /// <summary>
+    /// Collects the free reward Raid gives for the day's first Live Arena battles (a token refill), if it
+    /// is ready, by tapping it on the Live Arena screen as a player would. Returns true while the bot should
+    /// wait for the tokens; false if there's no reward to collect, or collecting it didn't work.
+    /// </summary>
+    static bool TryCollectDailyReward(LiveArenaBattleTabContext lobby, float now)
+    {
+        var quest = lobby._dailyQuest;
+        if (!GameState.IsAlive(quest) || quest._currentRewardState != QuestRewardState.Available) return false;
+        if (dailyRewardTries > 0 && now - dailyRewardCollectedAt < DailyRewardWait) return true;
+        if (dailyRewardTries >= DailyRewardTries)
+        {
+            if (!dailyRewardGaveUp) Note("the free daily reward didn't arrive, so the bot carries on without it");
+            dailyRewardGaveUp = true;
+            return false;
+        }
+        dailyRewardTries++;
+        dailyRewardCollectedAt = now;
+        lobbyIdleSince = float.MinValue;
+        Note("out of tokens: collecting the free daily reward");
+        try { Plugin.Logger.LogInfo($"  daily reward: {quest._progressText.Value}, {quest._reward._itemName.Value} x{quest._reward._count.Value}"); }
+        catch (Exception e) { Plugin.Logger.LogWarning("daily reward details: " + e.Message); }
+        quest.RewardClick();
+        return true;
+    }
+
+    /// <summary>
+    /// Updates the season points gained or lost since Start, if a season is on. The first reading after
+    /// Start is the starting point.
+    /// </summary>
+    static void UpdateSeasonPoints()
+    {
+        var lobby = GameState.Lobby;
+        if (GameState.IsAlive(lobby))
+            seasonOn = lobby._isLiveArenaSeasonsAvailable.Value && lobby._seasonsEnabledForUser.Value;
+        if (!seasonOn || GameData.SeasonPoints() is not long points) return;
+        seasonPointsAtStart ??= points;
+        status.SeasonPoints = points - seasonPointsAtStart;
     }
 
     /// <summary>Starts tracking a new match (counted from the moment Battle is pressed).</summary>
@@ -319,7 +381,11 @@ internal static class Bot
         try
         {
             if (GameState.IsAlive(GameState.Lobby))
-                Plugin.Logger.LogInfo($"  lobby: buttonState={GameState.Lobby._battleButtonState.Value} enabled={GameState.Lobby._battleButtonEnabled.Value} price={GameState.Lobby._battlePrice.Value} tokens={GameData.LiveArenaTokens()} ownedRefills={GameData.OwnedTokenRefills()}");
+            {
+                var lobby = GameState.Lobby;
+                Plugin.Logger.LogInfo($"  lobby: buttonState={lobby._battleButtonState.Value} enabled={lobby._battleButtonEnabled.Value} price={lobby._battlePrice.Value} tokens={GameData.LiveArenaTokens()} ownedRefills={GameData.OwnedTokenRefills()}");
+                Plugin.Logger.LogInfo($"  daily reward: {lobby._dailyQuest?._currentRewardState} ({lobby._dailyQuest?._progressText.Value}); season on={lobby._isLiveArenaSeasonsAvailable.Value}/{lobby._seasonsEnabledForUser.Value} points={GameData.SeasonPoints()} change={status.SeasonPoints}");
+            }
             if (GameState.IsAlive(GameState.Draft))
                 DraftActions.LogDiagnostics(GameState.Draft);
             if (GameState.IsAlive(GameState.BattleHud))

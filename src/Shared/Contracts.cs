@@ -141,6 +141,13 @@ public sealed class BotStatus
     public int MatchesStarted { get; set; }
     public int Wins { get; set; }
     public int Losses { get; set; }
+
+    /// <summary>
+    /// Change in the player's Live Arena season points since the bot was started (positive or negative);
+    /// null while no season is running or before the first match.
+    /// </summary>
+    public long? SeasonPoints { get; set; }
+
     public int RosterCount { get; set; }
     public DateTime Updated { get; set; }
     public List<string> Recent { get; set; } = new();

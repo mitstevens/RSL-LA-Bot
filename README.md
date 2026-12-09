@@ -59,11 +59,15 @@ It stops at the match limit, when out of tokens, or when Live Arena closes. If t
 unavailable it waits up to 15 s first, since the button can be briefly off while the screen loads.
 **F8** in game starts/stops.
 
-Out of tokens with "use refills" on, `TokenRefill.cs` uses a refill the player already owns (Inbox),
-through the game's own refill popup. It only ever calls the popup's ApplyItem, never Purchase: it never spends gems.
+Out of tokens, the bot first collects the free reward Raid gives for the day's first battles, if it is
+ready (`Bot.TryCollectDailyReward`, tapping it on the Live Arena screen). Otherwise, with "use refills" on,
+`TokenRefill.cs` uses a refill the player already owns (Inbox), through the game's own refill popup. It only
+ever calls the popup's ApplyItem, never Purchase: it never spends gems.
 
 Results are counted in `GameState.RecordResult`, once per match: a battle fought to the end reports
-through the battle summary, a match the opponent leaves through the result overlay.
+through the battle summary, a match the opponent leaves through the result overlay. While a Live Arena
+season is on, the status also shows the season points gained or lost since Start (`Bot.UpdateSeasonPoints`,
+from the player's season points; overall Live Arena points aren't counted).
 
 ### Draft (`DraftActions.cs`)
 On each of your turns it waits a random delay (min/max in Options), then:

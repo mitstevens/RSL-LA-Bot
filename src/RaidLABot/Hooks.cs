@@ -111,17 +111,18 @@ internal static class Hooks
     [HarmonyPostfix, HarmonyPatch(typeof(BattleHUDContext), nameof(BattleHUDContext.Refresh))]
     static void HudRefreshed(BattleHUDContext __instance) => GameState.BattleHud = __instance;
 
+    // Live Arena and Live Boss battles share LiveBattleContext, which declares Initialize; only a battle
+    // that follows a Live Arena draft counts. Finish is declared on the Live Arena subclass.
     [HarmonyPostfix, HarmonyPatch(typeof(LiveBattleContext), nameof(LiveBattleContext.Initialize))]
     static void LiveBattleStarted()
     {
-        // Only a battle that follows a Live Arena draft counts; any other battle is not the bot's concern.
         if (!GameState.DraftSinceLastBattle) { Event("battle started (not Live Arena, ignored)"); return; }
         GameState.DraftSinceLastBattle = false;
         GameState.InLiveBattle = true;
         Event("battle started");
     }
 
-    [HarmonyPostfix, HarmonyPatch(typeof(LiveBattleContext), nameof(LiveBattleContext.Finish))]
+    [HarmonyPostfix, HarmonyPatch(typeof(LiveArenaBattleContext), nameof(LiveArenaBattleContext.Finish))]
     static void LiveBattleFinished() { GameState.InLiveBattle = false; Event("battle finished"); }
 
     // ---- Result screens. A battle fought to the end shows the battle summary; a match the opponent

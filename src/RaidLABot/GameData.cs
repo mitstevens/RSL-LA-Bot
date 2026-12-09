@@ -57,6 +57,16 @@ internal static class GameData
     }
 
     /// <summary>
+    /// The player's points in the current Live Arena season (not their overall Live Arena points), as the
+    /// game shows them, or null if they can't be read.
+    /// </summary>
+    public static long? SeasonPoints()
+    {
+        try { return GetAppModel()?._userWrapper?.LiveArena?.LiveArenaData?.SeasonsData?.CurrentSeasonPoints; }
+        catch (Exception e) { Plugin.Logger.LogWarning("season points: " + e.Message); return null; }
+    }
+
+    /// <summary>
     /// True if this Inbox item is a Live Arena token refill the player already owns. Bought refills
     /// wait in the Inbox until used, so using one never costs gems.
     /// </summary>

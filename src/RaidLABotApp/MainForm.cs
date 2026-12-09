@@ -371,7 +371,7 @@ public sealed partial class MainForm : Form
         lblConnection.Text = status!.Running ? $"{Dot} Bot running" : $"{Dot} Connected, bot stopped";
         lblConnection.ForeColor = status.Running ? Green : Amber;
         lblStage.Text = "Screen: " + status.Stage;
-        lblCounts.Text = $"Matches: {status.MatchesStarted}    Wins: {status.Wins}    Losses: {status.Losses}";
+        lblCounts.Text = StatusText.Counts(status);
         lblMessage.Text = roster.Count == 0 ? "Loading your roster from the game..." : status.Message.Trim();
 
         var recent = Enumerable.Reverse(status.Recent).ToList();
