@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace RaidLABot.Shared;
@@ -13,6 +14,11 @@ public sealed class BotSettings
 {
     public const int MaxPicks = 10;
     public const double MinDelayLimit = 1, MaxDelayLimit = 30;
+
+    /// <summary>Champions each player drafts in Live Arena.</summary>
+    public const int TeamSize = 5;
+
+    public static readonly IReadOnlyList<string> BuiltInTags = new[] { "Nuker", "Support", "Reviver" };
 
     /// <summary>Your champions' instance ids, in pick priority order.</summary>
     public List<int> PickHeroIds { get; set; } = new();
@@ -43,8 +49,24 @@ public sealed class BotSettings
     public bool UseOwnedRefills { get; set; }
 
     /// <summary>
+    /// Champion roles with the minimum number of each the team should have. The built-in tags always
+    /// exist; players can add their own. A minimum of 0 means no requirement. See <see cref="TeamPlanner"/>.
+    /// </summary>
+    public List<TeamTag> Tags { get; set; } = BuiltInTags.Select(name => new TeamTag { Name = name }).ToList();
+
+    /// <summary>
+    /// Tags per champion, keyed by champion name so every copy of a champion shares them.
+    /// A champion can have several tags (e.g. a support that also revives).
+    /// </summary>
+    public Dictionary<string, List<string>> ChampionTags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The tags of a champion, or none.</summary>
+    public IReadOnlyList<string> TagsOf(string championName) =>
+        ChampionTags.TryGetValue(championName, out var tags) ? tags : Array.Empty<string>();
+
+    /// <summary>
     /// Repairs values a hand-edited or older settings file might contain: out-of-range or inverted
-    /// delays, duplicate entries, too many picks. Returns this instance for chaining.
+    /// delays, duplicate entries, too many picks, unknown tags. Returns this instance for chaining.
     /// </summary>
     public BotSettings Normalize()
     {
@@ -56,6 +78,8 @@ public sealed class BotSettings
         MinActionDelaySeconds = Clamp(MinActionDelaySeconds);
         MaxActionDelaySeconds = Math.Max(MinActionDelaySeconds, Clamp(MaxActionDelaySeconds));
         ResultDelaySeconds = Clamp(ResultDelaySeconds);
+        Tags = NormalizeTags(Tags);
+        ChampionTags = NormalizeChampionTags(ChampionTags, Tags);
         return this;
     }
 
@@ -73,6 +97,40 @@ public sealed class BotSettings
         return result;
     }
 
+    /// <summary>Built-in tags first (added if missing), then the player's own; no blanks or duplicates.</summary>
+    static List<TeamTag> NormalizeTags(List<TeamTag>? tags)
+    {
+        var minimums = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var names = new List<string>(BuiltInTags);
+        foreach (var tag in tags ?? new List<TeamTag>())
+        {
+            string name = tag?.Name?.Trim() ?? "";
+            if (name.Length == 0 || minimums.ContainsKey(name)) continue;
+            minimums[name] = Math.Clamp(tag!.Minimum, 0, TeamSize);
+            if (!IsBuiltInTag(name)) names.Add(name);
+        }
+        return names.Select(name => new TeamTag { Name = name, Minimum = minimums.TryGetValue(name, out int min) ? min : 0 }).ToList();
+    }
+
+    /// <summary>Keeps only existing tags (spelled as defined, once each) and only champions that have one.</summary>
+    static Dictionary<string, List<string>> NormalizeChampionTags(Dictionary<string, List<string>>? championTags, List<TeamTag> tags)
+    {
+        var defined = tags.ToDictionary(t => t.Name, t => t.Name, StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (champion, names) in championTags ?? new Dictionary<string, List<string>>())
+        {
+            string key = champion?.Trim() ?? "";
+            if (key.Length == 0) continue;
+            if (!result.TryGetValue(key, out var list)) result[key] = list = new List<string>();
+            foreach (var name in names ?? new List<string>())
+                if (name != null && defined.TryGetValue(name.Trim(), out var tag) && !list.Contains(tag)) list.Add(tag);
+        }
+        foreach (var key in result.Where(e => e.Value.Count == 0).Select(e => e.Key).ToList()) result.Remove(key);
+        return result;
+    }
+
+    public static bool IsBuiltInTag(string name) => BuiltInTags.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
+
     static List<string> DistinctNames(List<string>? names)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -84,6 +142,13 @@ public sealed class BotSettings
         }
         return result;
     }
+}
+
+/// <summary>A champion role and the minimum number of champions with it the team should have.</summary>
+public sealed class TeamTag
+{
+    public string Name { get; set; } = "";
+    public int Minimum { get; set; }
 }
 
 /// <summary>Start/stop request from the app.</summary>

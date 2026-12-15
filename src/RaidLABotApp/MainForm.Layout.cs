@@ -181,11 +181,15 @@ public sealed partial class MainForm
 
     Control BuildPickAndLeaderPanel()
     {
-        lstPicks = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, AccessibleName = "Pick order" };
+        lstPicks = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true, AccessibleName = "Pick order" }; // tags can make entries long
         lstLeaders = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, AccessibleName = "Leader preference" };
 
         var layout = Rows((SizeType.Percent, 62), (SizeType.Percent, 38));
-        layout.Controls.Add(OrderedListGroup($"Pick order (top = first choice, up to {BotSettings.MaxPicks})", lstPicks, () => settings.PickHeroIds), 0, 0);
+        var tags = new Button { Text = "Tags...", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(Px(36), Px(30)) };
+        tips.SetToolTip(tags, "Tag champions (Nuker, Support, Reviver, your own) and set how many of each the team needs");
+        tags.Click += (_, _) => EditTeamTags();
+
+        layout.Controls.Add(OrderedListGroup($"Pick order (top = first choice, up to {BotSettings.MaxPicks})", lstPicks, () => settings.PickHeroIds, tags), 0, 0);
         layout.Controls.Add(OrderedListGroup("Leader preference (first one on your team)", lstLeaders, () => settings.LeaderHeroIds), 0, 1);
         return layout;
     }
@@ -319,11 +323,13 @@ public sealed partial class MainForm
         button.BackColor = enabled ? color : Color.Gainsboro;
     }
 
-    GroupBox OrderedListGroup<T>(string title, ListBox list, Func<List<T>> items)
+    GroupBox OrderedListGroup<T>(string title, ListBox list, Func<List<T>> items, params Control[] extraButtons)
     {
+        var buttons = ListButtons(list, items);
+        buttons.Controls.AddRange(extraButtons);
         var layout = Rows((SizeType.Percent, 100), (SizeType.Absolute, 38));
         layout.Controls.Add(list, 0, 0);
-        layout.Controls.Add(ListButtons(list, items), 0, 1);
+        layout.Controls.Add(buttons, 0, 1);
         return Group(title, layout);
     }
 

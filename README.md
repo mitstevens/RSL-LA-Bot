@@ -47,7 +47,7 @@ The two programs talk only through JSON files in `%USERPROFILE%\RaidLABot\data`:
 
 | File | Written by | Purpose |
 |---|---|---|
-| `settings.json` | app | pick order, leaders, bans, limits, delays |
+| `settings.json` | app | pick order, team tags, leaders, bans, limits, delays |
 | `control.json` | app | start / stop requests |
 | `status.json` | plugin | current screen, counts, recent activity (about once a second) |
 | `roster.json`, `champions.json` | plugin | your champions; every champion name (for the ban search) |
@@ -72,11 +72,19 @@ from the player's season points; overall Live Arena points aren't counted).
 ### Draft (`DraftActions.cs`)
 On each of your turns it waits a random delay (min/max in Options), then:
 - **Pick:** taps champions from your pick order until the turn's slots are filled, skipping taken/locked ones.
+  With team minimums set (see below), it may take a champion further down the order instead.
 - **Ban:** taps the first enemy champion found in your ban list; otherwise the game's suggested ban stays.
 - **Leader:** taps the first of your leader list on your team; otherwise the game's choice stays.
 
 Every selection is verified before confirming. If it can't complete a selection, it confirms anyway and
 the game's auto-pick fills the rest, so a turn is never left to time out.
+
+**Team tags** ("Tags..." under the pick order): champions get tags (built-in Nuker, Support, Reviver,
+plus your own; several per champion), and each tag gets a minimum for the team of 5. `TeamPlanner`
+keeps the pick order unless the next champion would leave the team further from its minimums than it
+could otherwise end up; then it takes the first champion further down that keeps the best reachable
+team. If a minimum can't be met any more, it gets as close as it can. Tags are stored by champion name,
+so every copy of a champion shares them.
 
 ### Logs
 `<Raid>\build\BepInEx\LogOutput.log`. Draft actions are labelled `[bot]` or `[you]`;

@@ -120,7 +120,8 @@ internal static class DraftActions
 
     /// <summary>
     /// Taps champions from the pick order until the turn's slots are filled (the game enables Confirm).
-    /// Champions already taken, locked, or not offered are skipped.
+    /// Champions already taken, locked, or not offered are skipped. <see cref="TeamPlanner"/> may take a
+    /// champion further down the order when the next one would leave the team short of its tag minimums.
     /// </summary>
     static void SelectPicks(IterativeHeroSelectionStateContext draft, BotSettings settings)
     {
@@ -128,32 +129,58 @@ internal static class DraftActions
         foreach (var tile in Items(draft._pickingCollection.Heroes))
             tiles[tile.Avatar.EntityId] = tile;
 
-        int picked = 0;
+        var team = SquadHeroIds(draft._mySquad).Where(id => id != 0).ToList();
+        var available = new List<int>();
         foreach (int heroId in settings.PickHeroIds)
         {
-            if (TurnComplete(draft)) break;
-
+            if (team.Contains(heroId)) continue;
             string name = GameData.HeroName(heroId);
-            if (SquadHeroIds(draft._mySquad).Contains(heroId)) continue; // already on my team
             if (!tiles.TryGetValue(heroId, out var tile))
-            {
                 Bot.Note($"  {name} isn't offered in this draft, skipping", showInStatus: false);
-                continue;
-            }
-            if (tile.Locked)
-            {
+            else if (tile.Locked)
                 Bot.Note($"  {name} is unavailable (taken or locked), skipping", showInStatus: false);
-                continue;
-            }
+            else
+                available.Add(heroId);
+        }
 
+        int openSlots = draft._mySquad.SlotsCount - team.Count;
+        int picked = 0;
+        bool notedShortfall = false;
+        while (!TurnComplete(draft)
+               && TeamPlanner.NextPick(TagsOf(team, settings), TagsOf(available, settings), openSlots, settings.Tags) is { } choice)
+        {
+            int heroId = available[choice.Index];
+            string name = GameData.HeroName(heroId);
+            if (choice.Missing > 0 && !notedShortfall)
+            {
+                notedShortfall = true;
+                Bot.Note("  your team minimums can't all be met with the champions left, getting as close as possible", showInStatus: false);
+            }
+            if (choice.Index > 0)
+            {
+                var passed = available.Take(choice.Index).Select(GameData.HeroName);
+                Bot.Note($"  picking {name} before {string.Join(", ", passed)} to keep your team minimums");
+            }
+            available.RemoveAt(choice.Index);
+
+            var tile = tiles[heroId];
             tile.OnClick(tile.Avatar, OnClickDelayType.Short, false); // the same call a real tap makes
-            if (IsSelected(draft, heroId)) { picked++; Bot.Note($"  picked {name}"); }
+            if (IsSelected(draft, heroId))
+            {
+                picked++;
+                team.Add(heroId);
+                openSlots--;
+                Bot.Note($"  picked {name}");
+            }
             else Bot.Note($"  tapped {name} but it wasn't selected", showInStatus: false);
         }
 
         if (!TurnComplete(draft))
             Bot.Note($"  picked {picked} from your list, the game will fill the rest");
     }
+
+    static List<IReadOnlyList<string>> TagsOf(List<int> heroIds, BotSettings settings) =>
+        heroIds.Select(id => settings.TagsOf(GameData.HeroName(id))).ToList();
 
     static bool TurnComplete(IterativeHeroSelectionStateContext draft)
     {

@@ -176,6 +176,20 @@ public sealed partial class MainForm : Form
         SaveSettings();
     }
 
+    void EditTeamTags()
+    {
+        var names = settings.PickHeroIds
+            .Select(id => rosterById.TryGetValue(id, out var hero) ? hero.Name : null)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        using var dialog = new TeamTagsForm(settings, names);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        dialog.ApplyTo(settings);
+        FillLists();
+        SaveSettings();
+    }
+
     // =====================================================================  Ban search (matching logic is in ChampionSearch)
 
     void UpdateBanSuggestions()
@@ -255,6 +269,13 @@ public sealed partial class MainForm : Form
         ? $"{h.Name}  {h.Stars}{Star} lv{h.Level}"
         : $"Unknown champion #{heroId}";
 
+    /// <summary>A pick-order entry with its tags, e.g. "Pallas  6* lv60  [Support, Reviver]".</summary>
+    string DescribePick(int heroId)
+    {
+        var tags = rosterById.TryGetValue(heroId, out var h) ? settings.TagsOf(h.Name) : Array.Empty<string>();
+        return tags.Count == 0 ? DescribeHero(heroId) : $"{DescribeHero(heroId)}  [{string.Join(", ", tags)}]";
+    }
+
     string DescribeBan(string name) =>
         champions.Count == 0 || champions.Any(c => c.IsNamed(name)) ? name : $"{name}  (unknown name)";
 
@@ -264,7 +285,7 @@ public sealed partial class MainForm : Form
 
     void FillLists()
     {
-        FillListBox(lstPicks, settings.PickHeroIds.Select(DescribeHero));
+        FillListBox(lstPicks, settings.PickHeroIds.Select(DescribePick));
         FillListBox(lstLeaders, settings.LeaderHeroIds.Select(DescribeHero));
         FillListBox(lstBans, settings.BanNames.Select(DescribeBan));
     }
