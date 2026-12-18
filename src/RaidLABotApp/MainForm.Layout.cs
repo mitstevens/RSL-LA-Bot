@@ -185,11 +185,10 @@ public sealed partial class MainForm
         lstLeaders = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, AccessibleName = "Leader preference" };
 
         var layout = Rows((SizeType.Percent, 62), (SizeType.Percent, 38));
-        var tags = new Button { Text = "Tags...", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(Px(36), Px(30)) };
-        tips.SetToolTip(tags, "Tag champions (Nuker, Support, Reviver, your own) and set how many of each the team needs");
-        tags.Click += (_, _) => EditTeamTags();
+        var tags = DialogButton("Tags...", "Tag champions (Nuker, Support, Reviver, your own) and set how many of each the team needs", EditTeamTags);
+        var skills = DialogButton("Skills...", "Choose how champions use their skills in battle: priorities, skills not to use, and an opener", EditSkillPlans);
 
-        layout.Controls.Add(OrderedListGroup($"Pick order (top = first choice, up to {BotSettings.MaxPicks})", lstPicks, () => settings.PickHeroIds, tags), 0, 0);
+        layout.Controls.Add(OrderedListGroup($"Pick order (top = first choice, up to {BotSettings.MaxPicks})", lstPicks, () => settings.PickHeroIds, tags, skills), 0, 0);
         layout.Controls.Add(OrderedListGroup("Leader preference (first one on your team)", lstLeaders, () => settings.LeaderHeroIds), 0, 1);
         return layout;
     }
@@ -323,14 +322,29 @@ public sealed partial class MainForm
         button.BackColor = enabled ? color : Color.Gainsboro;
     }
 
+    /// <summary>A list with its move/remove buttons, and optionally a second row of buttons below them.</summary>
     GroupBox OrderedListGroup<T>(string title, ListBox list, Func<List<T>> items, params Control[] extraButtons)
     {
-        var buttons = ListButtons(list, items);
-        buttons.Controls.AddRange(extraButtons);
-        var layout = Rows((SizeType.Percent, 100), (SizeType.Absolute, 38));
+        var layout = extraButtons.Length == 0
+            ? Rows((SizeType.Percent, 100), (SizeType.Absolute, 38))
+            : Rows((SizeType.Percent, 100), (SizeType.Absolute, 38), (SizeType.Absolute, 38));
         layout.Controls.Add(list, 0, 0);
-        layout.Controls.Add(buttons, 0, 1);
+        layout.Controls.Add(ListButtons(list, items), 0, 1);
+        if (extraButtons.Length > 0)
+        {
+            var extra = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+            extra.Controls.AddRange(extraButtons);
+            layout.Controls.Add(extra, 0, 2);
+        }
         return Group(title, layout);
+    }
+
+    Button DialogButton(string text, string tip, Action onClick)
+    {
+        var button = new Button { Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(Px(80), Px(30)) };
+        tips.SetToolTip(button, tip);
+        button.Click += (_, _) => onClick();
+        return button;
     }
 
     FlowLayoutPanel ListButtons<T>(ListBox list, Func<List<T>> items)

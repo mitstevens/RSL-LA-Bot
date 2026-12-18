@@ -176,14 +176,26 @@ public sealed partial class MainForm : Form
         SaveSettings();
     }
 
+    /// <summary>The pick-order champions, once per name (tags and skill plans are shared by every copy).</summary>
+    List<RosterHero> PickOrderChampions() => settings.PickHeroIds
+        .Select(id => rosterById.TryGetValue(id, out var hero) ? hero : null)
+        .OfType<RosterHero>()
+        .DistinctBy(hero => hero.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
     void EditTeamTags()
     {
-        var names = settings.PickHeroIds
-            .Select(id => rosterById.TryGetValue(id, out var hero) ? hero.Name : null)
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        using var dialog = new TeamTagsForm(settings, names);
+        using var dialog = new TeamTagsForm(settings, PickOrderChampions().Select(h => h.Name).ToList());
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        dialog.ApplyTo(settings);
+        FillLists();
+        SaveSettings();
+    }
+
+    void EditSkillPlans()
+    {
+        var champions = PickOrderChampions().Select(h => new SkillPlansForm.Champion(h.Name, h.SkillForms)).ToList();
+        using var dialog = new SkillPlansForm(settings, champions);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         dialog.ApplyTo(settings);
         FillLists();
@@ -269,11 +281,14 @@ public sealed partial class MainForm : Form
         ? $"{h.Name}  {h.Stars}{Star} lv{h.Level}"
         : $"Unknown champion #{heroId}";
 
-    /// <summary>A pick-order entry with its tags, e.g. "Pallas  6* lv60  [Support, Reviver]".</summary>
+    /// <summary>A pick-order entry with its tags and skill plan, e.g. "Pallas  6* lv60  [Support, Reviver]  (skill plan)".</summary>
     string DescribePick(int heroId)
     {
-        var tags = rosterById.TryGetValue(heroId, out var h) ? settings.TagsOf(h.Name) : Array.Empty<string>();
-        return tags.Count == 0 ? DescribeHero(heroId) : $"{DescribeHero(heroId)}  [{string.Join(", ", tags)}]";
+        if (!rosterById.TryGetValue(heroId, out var h)) return DescribeHero(heroId);
+        var tags = settings.TagsOf(h.Name);
+        return DescribeHero(heroId)
+               + (tags.Count > 0 ? $"  [{string.Join(", ", tags)}]" : "")
+               + (settings.SkillPlanOf(h.Name) != null ? "  (skill plan)" : "");
     }
 
     string DescribeBan(string name) =>

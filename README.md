@@ -47,14 +47,14 @@ The two programs talk only through JSON files in `%USERPROFILE%\RaidLABot\data`:
 
 | File | Written by | Purpose |
 |---|---|---|
-| `settings.json` | app | pick order, team tags, leaders, bans, limits, delays |
+| `settings.json` | app | pick order, team tags, skill plans, leaders, bans, limits, delays |
 | `control.json` | app | start / stop requests |
 | `status.json` | plugin | current screen, counts, recent activity (about once a second) |
-| `roster.json`, `champions.json` | plugin | your champions; every champion name (for the ban search) |
+| `roster.json`, `champions.json` | plugin | your champions and their skills; every champion name (for the ban search) |
 
 ### Bot loop (`Bot.cs`)
 A match runs from pressing Start until its result screens are closed:
-search -> draft (`DraftActions.cs`) -> battle (turn Auto on) -> close results -> random pause -> next match.
+search -> draft (`DraftActions.cs`) -> battle (Auto, or your skill plans) -> close results -> random pause -> next match.
 It stops at the match limit, when out of tokens, or when Live Arena closes. If the Battle button is
 unavailable it waits up to 15 s first, since the button can be briefly off while the screen loads.
 **F8** in game starts/stops.
@@ -85,6 +85,21 @@ keeps the pick order unless the next champion would leave the team further from 
 could otherwise end up; then it takes the first champion further down that keeps the best reachable
 team. If a minimum can't be met any more, it gets as close as it can. Tags are stored by champion name,
 so every copy of a champion shares them.
+
+### Battle (`BattleActions.cs`)
+Without skill plans, the battle runs on the game's Auto. With a plan for any champion on the team
+("Skills..." under the pick order), Auto is turned off and the bot plays your turns like a player
+playing manually: it taps a skill button, then taps a target, so each move is sent as a normal manual move.
+
+A plan sets each skill (per form for Mythicals, by its position, so it fits every copy) to AI decides,
+1st to 4th, or Don't use, plus an optional opener for the champion's first turn. Each turn, `SkillPlanner`
+orders the skills the game says are usable now: opener (first turn), then each rank, then "AI decides";
+"Don't use" skills only if nothing else is usable, so a turn is never skipped. The A1 can't be "Don't use".
+The game's own AI then picks the target for the first group it finds a move for. The AI draws from the
+battle's random generator, so its state is copied before asking and restored after (checked by hash):
+asking for advice changes nothing in the battle. If a turn can't be played (no move, a tap that doesn't
+register, a move that doesn't go through), Auto takes over for the rest of that battle; the game's turn
+timer is a final safety net.
 
 ### Logs
 `<Raid>\build\BepInEx\LogOutput.log`. Draft actions are labelled `[bot]` or `[you]`;

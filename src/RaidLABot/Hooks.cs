@@ -114,11 +114,18 @@ internal static class Hooks
     // Live Arena and Live Boss battles share LiveBattleContext, which declares Initialize; only a battle
     // that follows a Live Arena draft counts. Finish is declared on the Live Arena subclass.
     [HarmonyPostfix, HarmonyPatch(typeof(LiveBattleContext), nameof(LiveBattleContext.Initialize))]
-    static void LiveBattleStarted()
+    static void LiveBattleStarted(LiveBattleContext __instance)
     {
-        if (!GameState.DraftSinceLastBattle) { Event("battle started (not Live Arena, ignored)"); return; }
+        if (!GameState.DraftSinceLastBattle)
+        {
+            // The game initializes a Live Arena battle twice; keep the latest so skill plans use the live one.
+            if (GameState.InLiveBattle) { GameState.LiveBattle = __instance; Event("battle initialized again"); }
+            else Event("battle started (not Live Arena, ignored)");
+            return;
+        }
         GameState.DraftSinceLastBattle = false;
         GameState.InLiveBattle = true;
+        GameState.LiveBattle = __instance;
         Event("battle started");
     }
 

@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Client.MVVM.Base.ViewModel.Contexts;
 using Client.ViewModel.Contextes.HeroesSelectionDialog;
 using Client.ViewModel.Contextes.LiveArenaDraftDialog;
 using Client.ViewModel.DTO;
-using Il2CppInterop.Runtime.InteropTypes;
 using RaidLABot.Shared;
 using SharedModel.Meta.LiveArena.Dto;
 
@@ -126,7 +124,7 @@ internal static class DraftActions
     static void SelectPicks(IterativeHeroSelectionStateContext draft, BotSettings settings)
     {
         var tiles = new Dictionary<int, SelectableHeroAvatarContext>();
-        foreach (var tile in Items(draft._pickingCollection.Heroes))
+        foreach (var tile in GameState.Items(draft._pickingCollection.Heroes))
             tiles[tile.Avatar.EntityId] = tile;
 
         var team = SquadHeroIds(draft._mySquad).Where(id => id != 0).ToList();
@@ -201,7 +199,7 @@ internal static class DraftActions
     static void SelectBan(IterativeHeroSelectionStateContext draft, BotSettings settings)
     {
         var enemySquad = draft._enemySquad;
-        var enemies = Items(enemySquad._squad).Select(EnemyNames).ToList();
+        var enemies = GameState.Items(enemySquad._squad).Select(EnemyNames).ToList();
         Bot.Note($"  enemy team: {string.Join(", ", enemies.Select(e => e?.Name ?? "?"))}", showInStatus: false);
 
         foreach (string wanted in settings.BanNames)
@@ -226,7 +224,7 @@ internal static class DraftActions
     {
         var mySquad = draft._mySquad;
         var team = SquadHeroIds(mySquad);
-        var slots = Items(mySquad._squad).ToList();
+        var slots = GameState.Items(mySquad._squad).ToList();
         foreach (int heroId in settings.LeaderHeroIds)
         {
             int slot = team.IndexOf(heroId);
@@ -266,7 +264,7 @@ internal static class DraftActions
         // Already visibly chosen: tapping again could undo it. (Stricter than SlotChosen: if the game
         // pre-selected its own choice, Confirm is enabled without our slot being chosen.)
         if (SelectedSlot(squad) == slot && TurnComplete(draft)) return true;
-        var slots = Items(squad._squad).ToList();
+        var slots = GameState.Items(squad._squad).ToList();
         if (slot >= slots.Count) return false;
         squad.OnHeroSlotClick(slots[slot], OnClickDelayType.Short, false);
         return SlotChosen(draft, squad, slot);
@@ -287,7 +285,7 @@ internal static class DraftActions
     static int SelectedSlot(IterativeHeroSquadContext squad)
     {
         int index = 0;
-        foreach (var slot in Items(squad._squad))
+        foreach (var slot in GameState.Items(squad._squad))
         {
             if (slot._isSelected.Value) return index;
             index++;
@@ -301,7 +299,7 @@ internal static class DraftActions
     public static int SlotIndex(IterativeHeroSquadContext squad, HeroSlotContext slot)
     {
         int index = 0;
-        foreach (var s in Items(squad._squad))
+        foreach (var s in GameState.Items(squad._squad))
         {
             if (s.Pointer == slot.Pointer) return index;
             index++;
@@ -328,17 +326,11 @@ internal static class DraftActions
         return shown == null ? null : new ChampionInfo { Name = shown, InternalName = shown };
     }
 
-    static IEnumerable<T> Items<T>(ContextList<T> list) where T : Il2CppObjectBase
-    {
-        var inner = list._list;
-        for (int i = 0; i < inner.Count; i++) yield return inner[i];
-    }
-
     public static void LogDiagnostics(IterativeHeroSelectionStateContext draft)
     {
         Plugin.Logger.LogInfo($"  draft: active={GameState.DraftActive} phase={draft.PhaseType} step={draft._phase.Value} " +
                               $"myTurn={draft._isPlayerTurn.Value} canConfirm={draft._canPressConfirm.Value} busy={draft._executingCmd}");
         Plugin.Logger.LogInfo($"  my team: [{string.Join(", ", SquadHeroIds(draft._mySquad).Select(id => id == 0 ? "-" : GameData.HeroName(id)))}] selected slot {SelectedSlot(draft._mySquad)}");
-        Plugin.Logger.LogInfo($"  enemy team: [{string.Join(", ", Items(draft._enemySquad._squad).Select(s => EnemyNames(s)?.Name ?? "?"))}] selected slot {SelectedSlot(draft._enemySquad)}");
+        Plugin.Logger.LogInfo($"  enemy team: [{string.Join(", ", GameState.Items(draft._enemySquad._squad).Select(s => EnemyNames(s)?.Name ?? "?"))}] selected slot {SelectedSlot(draft._enemySquad)}");
     }
 }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Client.MVVM.Base.ViewModel.Contexts;
 using Il2CppInterop.Runtime.InteropTypes;
 using Client.ViewModel.Contextes;
 using Client.ViewModel.Contextes.BattleFinishDialog;
@@ -7,6 +9,7 @@ using Client.ViewModel.Contextes.LiveArenaDialog.Tabs.Battle;
 using Client.ViewModel.Contextes.LiveArenaDraftDialog;
 using Client.ViewModel.Contextes.LiveArenaMatchFailedDialog;
 using ECS.ViewModel;
+using ECS.ViewModel.BattleView;
 
 namespace RaidLABot;
 
@@ -25,6 +28,8 @@ internal static class GameState
     public static bool DraftActive;
     public static BattleHUDContext BattleHud;
     public static bool InLiveBattle;
+    /// <summary>The current Live Arena battle; its battle mode holds the battle's state and accepts target taps.</summary>
+    public static LiveBattleContext LiveBattle;
     /// <summary>A Live Arena draft was shown since the last battle started, so the next battle is a Live Arena one.</summary>
     public static bool DraftSinceLastBattle;
     public static BattleFinishLiveArenaDialogContext ResultDialog;
@@ -55,6 +60,13 @@ internal static class GameState
         resultRecorded = true;
         if (result == MatchResult.Victory) Wins++; else Losses++;
         return true;
+    }
+
+    /// <summary>The entries of a game UI list.</summary>
+    public static IEnumerable<T> Items<T>(ContextList<T> list) where T : Il2CppObjectBase
+    {
+        var inner = list._list;
+        for (int i = 0; i < inner.Count; i++) yield return inner[i];
     }
 
     /// <summary>True if the wrapper still points at a live game object.</summary>

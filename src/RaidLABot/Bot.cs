@@ -153,10 +153,10 @@ internal static class Bot
             return;
         }
 
-        // 2) Battle: make sure Auto is on.
+        // 2) Battle: the bot plays the turns if the team has skill plans; otherwise Auto does.
         if (inBattle)
         {
-            KeepAutoOn(now);
+            if (!BattleActions.Tick(GameState.BattleHud, settings, now)) KeepAutoOn(now);
             return;
         }
 
@@ -389,7 +389,10 @@ internal static class Bot
             if (GameState.IsAlive(GameState.Draft))
                 DraftActions.LogDiagnostics(GameState.Draft);
             if (GameState.IsAlive(GameState.BattleHud))
+            {
                 Plugin.Logger.LogInfo($"  battle: inLiveBattle={GameState.InLiveBattle} auto={GameState.BattleHud._isAutoEnabled.Value} autoAllowed={GameState.BattleHud._isAutoModeInteractable.Value}");
+                BattleActions.LogDiagnostics();
+            }
         }
         catch (Exception e) { Plugin.Logger.LogWarning("diagnostics: " + e.Message); }
     }

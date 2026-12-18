@@ -65,8 +65,18 @@ public sealed class BotSettings
         ChampionTags.TryGetValue(championName, out var tags) ? tags : Array.Empty<string>();
 
     /// <summary>
+    /// How champions use their skills in battle, keyed by champion name so every copy shares it.
+    /// While any champion on the team has one, the bot plays the team's turns itself (see <see cref="SkillPlanner"/>).
+    /// </summary>
+    public Dictionary<string, SkillPlan> SkillPlans { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A champion's skill plan, or null if it has none.</summary>
+    public SkillPlan? SkillPlanOf(string championName) =>
+        SkillPlans.TryGetValue(championName, out var plan) ? plan : null;
+
+    /// <summary>
     /// Repairs values a hand-edited or older settings file might contain: out-of-range or inverted
-    /// delays, duplicate entries, too many picks, unknown tags. Returns this instance for chaining.
+    /// delays, duplicate entries, too many picks, unknown tags, invalid skill plans. Returns this instance for chaining.
     /// </summary>
     public BotSettings Normalize()
     {
@@ -80,6 +90,7 @@ public sealed class BotSettings
         ResultDelaySeconds = Clamp(ResultDelaySeconds);
         Tags = NormalizeTags(Tags);
         ChampionTags = NormalizeChampionTags(ChampionTags, Tags);
+        SkillPlans = NormalizeSkillPlans(SkillPlans);
         return this;
     }
 
@@ -129,6 +140,20 @@ public sealed class BotSettings
         return result;
     }
 
+    /// <summary>Repaired plans only, without the ones that change nothing.</summary>
+    static Dictionary<string, SkillPlan> NormalizeSkillPlans(Dictionary<string, SkillPlan>? plans)
+    {
+        var result = new Dictionary<string, SkillPlan>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (champion, plan) in plans ?? new Dictionary<string, SkillPlan>())
+        {
+            string key = champion?.Trim() ?? "";
+            if (key.Length == 0 || plan == null || result.ContainsKey(key)) continue;
+            plan.Normalize();
+            if (!plan.IsEmpty) result[key] = plan;
+        }
+        return result;
+    }
+
     public static bool IsBuiltInTag(string name) => BuiltInTags.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase);
 
     static List<string> DistinctNames(List<string>? names)
@@ -169,6 +194,12 @@ public sealed class RosterHero
     public string Rarity { get; set; } = "";
     public string Faction { get; set; } = "";
     public bool InVault { get; set; }
+
+    /// <summary>
+    /// The skills a player can tap, per form: one form for most champions, two for Mythicals.
+    /// Empty if the plugin that wrote the roster didn't export skills yet.
+    /// </summary>
+    public List<SkillForm> SkillForms { get; set; } = new();
 }
 
 /// <summary>

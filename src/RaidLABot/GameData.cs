@@ -11,17 +11,23 @@ using SharedModel.Common.Localization;
 using SharedModel.Meta.Account;
 using SharedModel.Meta.Heroes;
 using SharedModel.Meta.Inbox;
+using SharedModel.Meta.Skills;
 
 namespace RaidLABot;
 
 /// <summary>Reads the player's roster and the game's champion catalogue from the game's root model.</summary>
 internal static class GameData
 {
-    sealed record ChampionType(ChampionInfo Names, string Rarity, int RarityRank, string Faction);
+    sealed record ChampionType(ChampionInfo Names, string Rarity, int RarityRank, string Faction, HeroType Type);
+
+    /// <summary>A champion's tappable skills per form: their skill type ids, and what the app shows for them.</summary>
+    public sealed record ChampionSkills(List<List<int>> Ids, List<SkillForm> Forms);
 
     static MethodInfo appModelGetter;
     static Dictionary<int, ChampionType> championTypes = new();  // by hero type id
     static Dictionary<int, string> rosterNames = new();          // by hero instance id
+    static Il2CppSystem.Collections.Generic.Dictionary<int, SkillType> skillTypes;
+    static readonly Dictionary<int, ChampionSkills> skillsByHeroType = new(); // cleared when localization changes
     static string lastCatalogueSignature;
 
     /// <summary>Displayed name of one of the player's champions, by instance id.</summary>
@@ -134,6 +140,7 @@ internal static class GameData
                 Level = reader.Read("Level", () => hero.Level, 0),
                 Stars = reader.Read("Grade", () => StarsFrom(hero.Grade), 0),
                 InVault = reader.Read("InStorage", () => hero.InStorage, false),
+                SkillForms = reader.Read("Skills", () => SkillsOf(type?.Type).Forms, new List<SkillForm>()),
             }, type?.RarityRank ?? -1));
         }
 
@@ -165,15 +172,17 @@ internal static class GameData
             if (t == null) continue;
             string internalName = DefaultName(t);
             var names = new ChampionInfo { Name = DisplayName(t) ?? internalName, InternalName = internalName };
-            map[t.Id] = new ChampionType(names, t.Rarity.ToString(), (int)t.Rarity, t.Fraction.ToString());
+            map[t.Id] = new ChampionType(names, t.Rarity.ToString(), (int)t.Rarity, t.Fraction.ToString(), t);
             if (!t.IsLocationOnly && !names.Name.StartsWith("Unknown")) catalogue.TryAdd(names.Name, names);
         }
         championTypes = map;
+        skillTypes = app.StaticData?.SkillData?.SkillTypeById;
 
         var list = catalogue.Values.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
         string signature = string.Join("|", list.Select(c => c.Name + "/" + c.InternalName));
         if (signature == lastCatalogueSignature) return true; // unchanged, don't rewrite the file
         lastCatalogueSignature = signature;
+        skillsByHeroType.Clear(); // localization changed, so skill names may have too
         Ipc.TryWrite(DataPaths.Champions, list);
         int renamed = list.Count(c => !string.Equals(c.Name, c.InternalName, StringComparison.OrdinalIgnoreCase));
         Plugin.Logger.LogInfo($"champion catalogue: {list.Count} champions ({renamed} display names differ from internal names)");
@@ -183,14 +192,67 @@ internal static class GameData
     /// <summary>The name as the game displays it (localized), or null if localization isn't available.</summary>
     static string DisplayName(HeroType t)
     {
+        try { return Localized(t.Name); }
+        catch { return null; }
+    }
+
+    /// <summary>Text as the game displays it (localized), or null if it isn't available.</summary>
+    static string Localized(SharedLTextKey key)
+    {
         try
         {
-            SharedLTextKey key = t.Name;
             if (key == null) return null;
             string text = SharedLTextKeyExtension.GetLocalizedOrDefault(key, new Il2CppReferenceArray<Il2CppSystem.Object>(0));
             return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         }
         catch { return null; }
+    }
+
+    // ------------------------------------------------------------------ Skills
+
+    /// <summary>
+    /// The skills a player can tap for a champion, per form (two forms for Mythicals), in battle-screen
+    /// order with the A1 first. Passive and hidden skills are left out. Empty if static data isn't loaded.
+    /// </summary>
+    public static ChampionSkills SkillsOf(HeroType type)
+    {
+        if (type == null || skillTypes == null) return new ChampionSkills(new(), new());
+        if (skillsByHeroType.TryGetValue(type.Id, out var cached)) return cached;
+
+        var ids = new List<List<int>>();
+        var forms = new List<SkillForm>();
+        var heroForms = type.Forms;
+        int formCount = heroForms?.Length ?? 0;
+        for (int f = 0; f < Math.Max(formCount, 1); f++)
+        {
+            var source = formCount > 0 ? heroForms[f]?.SkillTypeIds : type.DefaultSkillTypeIds;
+            var formIds = new List<int>();
+            var form = new SkillForm();
+            for (int i = 0; i < (source?.Count ?? 0); i++)
+            {
+                int id = source[i];
+                if (!skillTypes.ContainsKey(id)) continue;
+                var skill = skillTypes[id];
+                if (!skill.IsActive || skill.IsHiddenOnHud) continue;
+                if (formIds.Count == 0 && !skill.IsDefault)
+                    Plugin.Logger.LogWarning($"skills of hero type {type.Id}: the first tappable skill ({id}) isn't marked as the A1");
+                formIds.Add(id);
+                form.Skills.Add(new SkillInfo { Name = Localized(skill.Name) ?? $"Skill {formIds.Count}", Cooldown = skill.Cooldown });
+            }
+            ids.Add(formIds);
+            forms.Add(form);
+        }
+        var result = new ChampionSkills(ids, forms);
+        skillsByHeroType[type.Id] = result;
+        return result;
+    }
+
+    /// <summary>A skill's displayed name, or its id if unknown.</summary>
+    public static string SkillName(int skillTypeId)
+    {
+        try { if (skillTypes != null && skillTypes.ContainsKey(skillTypeId)) return Localized(skillTypes[skillTypeId].Name) ?? $"skill {skillTypeId}"; }
+        catch (Exception e) { Plugin.Logger.LogWarning("skill name: " + e.Message); }
+        return $"skill {skillTypeId}";
     }
 
     /// <summary>The game's built-in default text for the name.</summary>
