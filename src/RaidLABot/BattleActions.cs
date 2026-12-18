@@ -150,12 +150,18 @@ internal static class BattleActions
     /// <summary>The move for this turn, or null if the game finds none.</summary>
     static TurnAction ChooseMove(BattleContext context, BattleHero hero, BattleHUDContext hud, BotSettings settings)
     {
-        // The skills the game's AI may use right now (ready, not blocked), limited to buttons on screen.
-        var onScreen = new HashSet<int>(GameState.Items(hud._activeSkills).Select(s => s.TypeId));
+        // The skills the game's AI may use right now, each also checked explicitly against the battle
+        // and its button, so the bot only ever taps a skill a player could tap.
         var usable = EnemyTurnActionGenerator.PickSkills(hero);
         var skills = new List<BattleSkill>();
         for (int i = 0; i < usable.Length; i++)
-            if (onScreen.Contains(usable[i].TypeId)) skills.Add(usable[i]);
+        {
+            var skill = usable[i];
+            if (WhyNotUsable(skill, SkillButton(hud, skill.TypeId)) is string reason)
+                Plugin.Logger.LogInfo($"  {GameData.SkillName(skill.TypeId)} left out: {reason}");
+            else
+                skills.Add(skill);
+        }
         if (skills.Count == 0) return null;
 
         int form = hero.CurrentFormIndex;
@@ -207,6 +213,21 @@ internal static class BattleActions
         gaveUp = true;
         Bot.Note($"{reason}; Auto plays the rest of this battle");
         return false;
+    }
+
+    /// <summary>
+    /// Why a skill can't be used right now, or null if it can: it must be ready and unblocked in the
+    /// battle, and its button must be on screen without a cooldown or a block showing.
+    /// </summary>
+    static string WhyNotUsable(BattleSkill skill, HudSkill button)
+    {
+        if (button == null) return "no button on screen";
+        if (!skill.IsReady) return "not ready";
+        if (skill.Cooldown > 0) return $"on cooldown ({skill.Cooldown})";
+        if (skill.Blocked) return "blocked";
+        if (button._isBlockedSkill.Value) return "button shows it blocked";
+        if (button.Cooldown > 0) return $"button shows a cooldown ({button.Cooldown})";
+        return null;
     }
 
     static HudSkill SkillButton(BattleHUDContext hud, int skillTypeId) =>

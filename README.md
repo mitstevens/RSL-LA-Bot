@@ -93,7 +93,8 @@ playing manually: it taps a skill button, then taps a target, so each move is se
 
 A plan sets each skill (per form for Mythicals, by its position, so it fits every copy) to AI decides,
 1st to 4th, or Don't use, plus an optional opener for the champion's first turn. Each turn, `SkillPlanner`
-orders the skills the game says are usable now: opener (first turn), then each rank, then "AI decides";
+orders the skills the game says are usable now (each also checked: ready, no cooldown, not blocked, its
+button on screen without a cooldown or block showing): opener (first turn), then each rank, then "AI decides";
 "Don't use" skills only if nothing else is usable, so a turn is never skipped. The A1 can't be "Don't use".
 The game's own AI then picks the target for the first group it finds a move for. The AI draws from the
 battle's random generator, so its state is copied before asking and restored after (checked by hash):
