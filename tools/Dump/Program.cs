@@ -1,11 +1,12 @@
 ﻿using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
-var dir = args[0]; var outp = args[1];
+// Usage: Dump <interop dir> <output file> [assembly name prefix, default "Unity." (the game's own code)]
+var dir = args[0]; var outp = args[1]; var prefix = args.Length > 2 ? args[2] : "Unity.";
 var sb = new StringBuilder();
 foreach (var f in Directory.GetFiles(dir, "*.dll")) {
   var asm = Path.GetFileNameWithoutExtension(f);
-  if (!asm.StartsWith("Unity.") || asm.StartsWith("UnityEngine")) continue;
+  if (!asm.StartsWith(prefix) || asm.StartsWith("UnityEngine")) continue;
   using var fs = File.OpenRead(f); using var pe = new PEReader(fs);
   if (!pe.HasMetadata) continue;
   var md = pe.GetMetadataReader();

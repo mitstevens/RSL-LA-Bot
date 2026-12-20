@@ -326,6 +326,31 @@ internal static class DraftActions
         return shown == null ? null : new ChampionInfo { Name = shown, InternalName = shown };
     }
 
+    /// <summary>Both teams and the bans as the draft shows them (a ban blocks a squad slot).</summary>
+    public static DraftOutcome ReadOutcome(IterativeHeroSelectionStateContext draft)
+    {
+        var team = new List<string>();
+        string opponentBanned = "";
+        var mySlots = GameState.Items(draft._mySquad._squad).ToList();
+        var myIds = SquadHeroIds(draft._mySquad);
+        for (int i = 0; i < myIds.Count; i++)
+        {
+            string name = myIds[i] == 0 ? "" : GameData.HeroName(myIds[i]);
+            team.Add(name);
+            if (i < mySlots.Count && IsBlocked(mySlots[i])) opponentBanned = name;
+        }
+
+        var opponents = new List<string>();
+        string youBanned = "";
+        foreach (var slot in GameState.Items(draft._enemySquad._squad))
+        {
+            string name = EnemyNames(slot)?.Name ?? "";
+            opponents.Add(name);
+            if (IsBlocked(slot)) youBanned = name;
+        }
+        return new DraftOutcome(team, opponents, youBanned, opponentBanned);
+    }
+
     public static void LogDiagnostics(IterativeHeroSelectionStateContext draft)
     {
         Plugin.Logger.LogInfo($"  draft: active={GameState.DraftActive} phase={draft.PhaseType} step={draft._phase.Value} " +

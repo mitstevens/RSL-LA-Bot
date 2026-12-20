@@ -10,10 +10,9 @@ using Client.ViewModel.Contextes.LiveArenaDraftDialog;
 using Client.ViewModel.Contextes.LiveArenaMatchFailedDialog;
 using ECS.ViewModel;
 using ECS.ViewModel.BattleView;
+using RaidLABot.Shared;
 
 namespace RaidLABot;
-
-internal enum MatchResult { Victory, Defeat }
 
 /// <summary>
 /// The Live Arena screens currently alive in the game, captured by <see cref="Hooks"/>.
@@ -28,8 +27,8 @@ internal static class GameState
     public static bool DraftActive;
     public static BattleHUDContext BattleHud;
     public static bool InLiveBattle;
-    /// <summary>The current Live Arena battle; its battle mode holds the battle's state and accepts target taps.</summary>
-    public static LiveBattleContext LiveBattle;
+    /// <summary>The battle screen; its battle mode holds the running battle's state and accepts target taps.</summary>
+    public static BattleViewContext BattleView;
     /// <summary>A Live Arena draft was shown since the last battle started, so the next battle is a Live Arena one.</summary>
     public static bool DraftSinceLastBattle;
     public static BattleFinishLiveArenaDialogContext ResultDialog;
@@ -43,6 +42,13 @@ internal static class GameState
 
     /// <summary>A new match has begun (its draft opened), so its result hasn't been counted yet.</summary>
     public static void BeginMatch() => resultRecorded = false;
+
+    /// <summary>The battle is over: forget it, so the next battle never sees this one's battle screen.</summary>
+    public static void EndBattle()
+    {
+        InLiveBattle = false;
+        BattleView = null;
+    }
 
     public static void ResetResults()
     {

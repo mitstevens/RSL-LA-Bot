@@ -11,6 +11,7 @@ using Client.ViewModel.Contextes.LiveArenaDraftDialog;
 using Client.ViewModel.Contextes.LiveArenaMatchFailedDialog;
 using Client.ViewModel.Contextes.LiveArenaMatchMakingDialog;
 using SharedModel.Battle.Core.Result;
+using RaidLABot.Shared;
 using ECS.ViewModel;
 using ECS.ViewModel.BattleView;
 
@@ -33,7 +34,7 @@ internal static class Hooks
         GameState.Lobby = __instance;
         // The Live Arena screen can't open during a battle. Clearing the flag here means a battle whose
         // end the game never reported can't leave the bot waiting forever.
-        GameState.InLiveBattle = false;
+        GameState.EndBattle();
         Event("Live Arena screen opened");
     }
 
@@ -61,10 +62,15 @@ internal static class Hooks
         GameState.DraftActive = true;
         GameState.DraftSinceLastBattle = true;
         GameState.BeginMatch();
+        MatchLog.DraftOpened();
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(IterativeHeroSelectionStateContext), nameof(IterativeHeroSelectionStateContext.OnDisabled))]
-    static void DraftHidden() => GameState.DraftActive = false;
+    static void DraftHidden(IterativeHeroSelectionStateContext __instance)
+    {
+        GameState.DraftActive = false;
+        MatchLog.DraftClosed(__instance);
+    }
 
     [HarmonyPostfix, HarmonyPatch(typeof(IterativeHeroSelectionStateContext), nameof(IterativeHeroSelectionStateContext.Refresh))]
     static void DraftRefreshed(IterativeHeroSelectionStateContext __instance) => GameState.Draft = __instance;
@@ -111,26 +117,28 @@ internal static class Hooks
     [HarmonyPostfix, HarmonyPatch(typeof(BattleHUDContext), nameof(BattleHUDContext.Refresh))]
     static void HudRefreshed(BattleHUDContext __instance) => GameState.BattleHud = __instance;
 
+    // The battle screen, shown at the start of every battle; BattleActions reads the battle it runs from it.
+    [HarmonyPostfix, HarmonyPatch(typeof(BattleViewContext), nameof(BattleViewContext.OnEnabled))]
+    static void BattleViewShown(BattleViewContext __instance) => GameState.BattleView = __instance;
+
     // Live Arena and Live Boss battles share LiveBattleContext, which declares Initialize; only a battle
     // that follows a Live Arena draft counts. Finish is declared on the Live Arena subclass.
     [HarmonyPostfix, HarmonyPatch(typeof(LiveBattleContext), nameof(LiveBattleContext.Initialize))]
-    static void LiveBattleStarted(LiveBattleContext __instance)
+    static void LiveBattleStarted()
     {
         if (!GameState.DraftSinceLastBattle)
         {
-            // The game initializes a Live Arena battle twice; keep the latest so skill plans use the live one.
-            if (GameState.InLiveBattle) { GameState.LiveBattle = __instance; Event("battle initialized again"); }
-            else Event("battle started (not Live Arena, ignored)");
+            // The game initializes a Live Arena battle twice; only the first one starts it.
+            Event(GameState.InLiveBattle ? "battle initialized again" : "battle started (not Live Arena, ignored)");
             return;
         }
         GameState.DraftSinceLastBattle = false;
         GameState.InLiveBattle = true;
-        GameState.LiveBattle = __instance;
         Event("battle started");
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(LiveArenaBattleContext), nameof(LiveArenaBattleContext.Finish))]
-    static void LiveBattleFinished() { GameState.InLiveBattle = false; Event("battle finished"); }
+    static void LiveBattleFinished() { GameState.EndBattle(); Event("battle finished"); }
 
     // ---- Result screens. A battle fought to the end shows the battle summary; a match the opponent
     //      leaves shows the result overlay. Either one reports the match result.
@@ -140,7 +148,10 @@ internal static class Hooks
         try
         {
             if (read() is MatchResult result && GameState.RecordResult(result))
+            {
                 Event(result.ToString().ToLowerInvariant());
+                MatchLog.Record(result);
+            }
         }
         catch (Exception e) { Plugin.Logger.LogWarning("result read: " + e.Message); }
     }
@@ -150,7 +161,7 @@ internal static class Hooks
     {
         GameState.ResultDialog = __instance;
         GameState.ResultShownAt = Time.realtimeSinceStartup;
-        GameState.InLiveBattle = false;
+        GameState.EndBattle();
         ReportResult(() => __instance._isFriendlyBattle.Value ? null : ToMatchResult((BattleResultType)__instance._battleResultType.Value));
     }
 
@@ -171,7 +182,7 @@ internal static class Hooks
         if (GameState.ResultOverlay != null && GameState.ResultOverlay.Pointer == __instance.Pointer) return; // a refresh of the same screen
         GameState.ResultOverlay = __instance;
         GameState.ResultShownAt = Time.realtimeSinceStartup;
-        GameState.InLiveBattle = false;
+        GameState.EndBattle();
         ReportResult(() => __instance._isVictory.Value ? MatchResult.Victory : MatchResult.Defeat);
     }
 

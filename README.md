@@ -28,9 +28,9 @@ from Windows Settings does the same.
 | Part | What it is |
 |---|---|
 | `src/RaidLABot` | In-game plugin, loaded into Raid by [BepInEx 6](https://github.com/BepInEx/BepInEx) (IL2CPP). Hooks the Live Arena screens and presses the same buttons a player would. |
-| `src/RaidLABotApp` | Desktop app (WinForms): roster, pick/leader/ban lists, options, start/stop, live status, mod on/off switch, installing the mod into Raid, app updates. |
+| `src/RaidLABotApp` | Desktop app (WinForms): roster, pick/leader/ban lists, options, start/stop, live status, match history, mod on/off switch, installing the mod into Raid, app updates. |
 | `src/Shared` | Settings/status file formats, compiled into both programs so they can't drift apart. |
-| `src/RaidLABot.Tests` | Unit tests for the app's pure logic (champion search, settings repair, mod switch, mod install/update/removal). |
+| `src/RaidLABot.Tests` | Unit tests for the app's pure logic (champion search, settings repair, mod switch, mod install/update/removal, match history and stats). |
 | `tools/Dump` | Developer tool: lists class/method names from BepInEx's generated interop assemblies. |
 
 ### Versions and the mod in Raid
@@ -43,7 +43,7 @@ BepInEx build plus the plugin), and keeps Raid's copy identical to it (`ModPaylo
 - if any game hook fails to install (Raid changed), the plugin refuses to start and the app says so;
 - five errors in a row stop the bot rather than letting it carry on blindly.
 
-The two programs talk only through JSON files in `%USERPROFILE%\RaidLABot\data`:
+The two programs talk only through files in `%USERPROFILE%\RaidLABot\data`, where the plugin also keeps the match history:
 
 | File | Written by | Purpose |
 |---|---|---|
@@ -51,6 +51,7 @@ The two programs talk only through JSON files in `%USERPROFILE%\RaidLABot\data`:
 | `control.json` | app | start / stop requests |
 | `status.json` | plugin | current screen, counts, recent activity (about once a second) |
 | `roster.json`, `champions.json` | plugin | your champions and their skills; every champion name (for the ban search) |
+| `matches.csv` | plugin | match history: time, result, both teams, the bans; one row per Live Arena match (`MatchLog.cs`). The app's Match history window shows totals and win rates from it (`MatchStats`) |
 
 ### Bot loop (`Bot.cs`)
 A match runs from pressing Start until its result screens are closed:

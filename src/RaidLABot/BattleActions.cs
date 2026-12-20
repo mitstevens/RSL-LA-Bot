@@ -26,7 +26,8 @@ internal static class BattleActions
 {
     const float SkillTapDelayMin = 0.8f, SkillTapDelayMax = 1.8f;   // thinking time before tapping the skill
     const float TargetTapDelayMin = 0.4f, TargetTapDelayMax = 1.0f; // before tapping the target
-    const float TurnTimeout = 6f;     // after tapping the target, the turn should have gone through by then
+    const float SelectTimeout = 2f;   // after tapping the skill, the battle has it selected by then
+    const float TurnTimeout = 6f;     // for the game to wait for a manual move, and for a tapped move to go through
     const float AutoToggleRetry = 2f; // between presses of the Auto/Manual toggle
 
     enum Step { Choosing, SkillTapped, TargetTapped }
@@ -36,10 +37,12 @@ internal static class BattleActions
     static bool playing;               // the bot plays this battle's turns
     static bool gaveUp;                // a turn couldn't be played: Auto for the rest of the battle
     static bool autoTurnedOff;         // the bot has turned Auto off in this battle
+    static IntPtr warnedNoTeam;        // the battle already logged as having none of the player's champions
+    static string lastWaitingFor;      // what the bot last waited for before it could play a battle (logged when it changes)
     static readonly HashSet<int> heroesActed = new(); // for the opener: champions that have had a turn
     static string turnKey = "";
     static Step step;
-    static float nextActionAt, targetTappedAt, lastAutoToggle = float.MinValue;
+    static float turnStartedAt, nextActionAt, skillTappedAt, targetTappedAt, lastAutoToggle = float.MinValue;
     static TurnAction move;            // this turn's move, once chosen
 
     /// <summary>
@@ -48,13 +51,13 @@ internal static class BattleActions
     /// </summary>
     public static bool Tick(BattleHUDContext hud, BotSettings settings, float now)
     {
-        var mode = GameState.LiveBattle?._mode;
-        if (!GameState.IsAlive(mode)) return false;
+        var mode = LiveMode();
+        if (mode == null) return false;
         var context = mode.Context;
-        if (context == null) return false;
         long userId = mode._generator._userId;
-        if (context.Pointer != battle) BeginBattle(context, userId, settings);
+        if (context.Pointer != battle && !BeginBattle(context, userId, settings)) return false;
         if (!playing || gaveUp) return false;
+        if (hud == null) return true; // the battle screen is still opening
 
         // The bot plays the turns, so Auto must be off. Pressed like the player would, and not too often.
         // Once off, Auto coming back on means the player or the game turned it on: leave it to Auto then.
@@ -71,6 +74,8 @@ internal static class BattleActions
         }
         autoTurnedOff = true;
 
+        // Our turn: the game is waiting for input for one of our champions.
+        var generator = mode._generator;
         var hero = context.State.ActiveHero;
         bool ourTurn = hud._isWaitingForUserInput && hero != null && hero.OwnerUserId == userId;
         if (!ourTurn)
@@ -85,6 +90,7 @@ internal static class BattleActions
             turnKey = key;
             step = Step.Choosing;
             move = null;
+            turnStartedAt = now;
             nextActionAt = now + Between(SkillTapDelayMin, SkillTapDelayMax);
         }
         if (now < nextActionAt) return true;
@@ -94,27 +100,50 @@ internal static class BattleActions
             switch (step)
             {
                 case Step.Choosing:
+                {
+                    // A tap on a target only makes a move once the game waits for a manual one.
+                    if (!generator.IsWaitingForManualCommand || generator.ModeType != PlayModeType.Manual)
+                    {
+                        if (now - turnStartedAt <= TurnTimeout) break;
+                        return GiveUp($"the game didn't wait for a manual move (mode {generator.ModeType})");
+                    }
                     move = ChooseMove(context, hero, hud, settings);
                     if (move == null) return GiveUp($"no move found for {ChampionName(hero)}");
                     var button = SkillButton(hud, move.Skill.TypeId);
-                    if (button == null) return GiveUp($"the {GameData.SkillName(move.Skill.TypeId)} button isn't on screen");
-                    button.OnClick(); // the same call a tap on the skill button makes
-                    if (!button._isSelected.Value) return GiveUp($"tapping {GameData.SkillName(move.Skill.TypeId)} didn't select it");
+                    if (button == null) return GiveUp($"the {SkillName(move)} button isn't on screen");
+                    button.OnClick(); // what a tap on the skill button calls
                     step = Step.SkillTapped;
+                    skillTappedAt = now;
                     nextActionAt = now + Between(TargetTapDelayMin, TargetTapDelayMax);
                     break;
+                }
 
                 case Step.SkillTapped:
-                    if (!mode.TrySelectTarget(move.Target.Id)) // the same call a tap on a champion makes
-                        return GiveUp($"couldn't target {ChampionName(move.Target)} with {GameData.SkillName(move.Skill.TypeId)}");
+                {
+                    // The tap selects the skill in the battle mode, which the target tap then uses. (The button's
+                    // highlight is set by a separate path, so it isn't what tells the tap worked.)
+                    var selected = mode._selectedSkillData;
+                    if (selected?.TypeId != move.Skill.TypeId)
+                    {
+                        if (now - skillTappedAt <= SelectTimeout) break;
+                        string current = selected == null ? "nothing" : GameData.SkillName(selected.TypeId);
+                        return GiveUp($"tapping {SkillName(move)} didn't select it (selected: {current})");
+                    }
+                    // The game only accepts a target from this list; the AI's choice should always be on it.
+                    if (!mode.GetAcceptableTargets(selected).ContainsKey(move.Target.Id))
+                        return GiveUp($"{ChampionName(move.Target)} isn't a target {SkillName(move)} can be used on");
+                    GameState.BattleView.OnTargetActorSelectedInView(move.Target.Id); // what a tap on a champion calls
                     heroesActed.Add(hero.Id);
-                    Bot.Note($"{ChampionName(hero)}: {GameData.SkillName(move.Skill.TypeId)} on {ChampionName(move.Target)}");
+                    Bot.Note($"{ChampionName(hero)}: {SkillName(move)} on {ChampionName(move.Target)}");
                     step = Step.TargetTapped;
                     targetTappedAt = now;
                     break;
+                }
 
                 case Step.TargetTapped:
-                    if (now - targetTappedAt > TurnTimeout) return GiveUp("the move didn't go through");
+                    // Making the move ends the game's wait for a manual one.
+                    if (generator.IsWaitingForManualCommand && now - targetTappedAt > TurnTimeout)
+                        return GiveUp("the move didn't go through");
                     break;
             }
         }
@@ -126,25 +155,42 @@ internal static class BattleActions
         return true;
     }
 
-    static void BeginBattle(BattleContext context, long userId, BotSettings settings)
+    /// <summary>
+    /// Decides once per battle whether the bot plays its turns. Returns false while the game hasn't
+    /// placed the champions yet, so it's decided again on the next tick instead of too early.
+    /// </summary>
+    static bool BeginBattle(BattleContext context, long userId, BotSettings settings)
     {
-        battle = context.Pointer;
-        gaveUp = autoTurnedOff = false;
-        heroesActed.Clear();
-        turnKey = "";
-
-        var planned = new List<string>();
-        foreach (var team in new[] { context.State.FirstTeam, context.State.SecondTeam })
+        var ours = new List<string>();
+        var owners = new HashSet<long>();
+        foreach (var team in new[] { context.State?.FirstTeam, context.State?.SecondTeam })
         {
             var heroes = team?.Heroes;
             for (int i = 0; i < (heroes?.Count ?? 0); i++)
             {
-                var hero = heroes[i];
-                if (hero.OwnerUserId == userId && settings.SkillPlanOf(ChampionName(hero)) != null) planned.Add(ChampionName(hero));
+                owners.Add(heroes[i].OwnerUserId);
+                if (heroes[i].OwnerUserId == userId) ours.Add(ChampionName(heroes[i]));
             }
         }
+        if (ours.Count == 0)
+        {
+            if (owners.Count > 0 && warnedNoTeam != context.Pointer)
+            {
+                warnedNoTeam = context.Pointer;
+                Plugin.Logger.LogWarning($"battle: none of the champions belong to you (you {userId}, owners {string.Join(", ", owners)}); Auto plays");
+            }
+            return false;
+        }
+
+        battle = context.Pointer;
+        gaveUp = autoTurnedOff = false;
+        heroesActed.Clear();
+        turnKey = "";
+        var planned = ours.Where(name => settings.SkillPlanOf(name) != null).ToList();
         playing = planned.Count > 0;
+        Plugin.Logger.LogInfo($"  your team: {string.Join(", ", ours)}; skill plans: {(playing ? string.Join(", ", planned) : "none")}");
         if (playing) Bot.Note($"skill plans for {string.Join(", ", planned)}: the bot plays your turns");
+        return true;
     }
 
     /// <summary>The move for this turn, or null if the game finds none.</summary>
@@ -184,11 +230,16 @@ internal static class BattleActions
     /// <summary>
     /// The move the game's AI would make with only these skills. The battle's random generator is
     /// restored afterwards, so the battle continues exactly as if the AI had not been asked.
+    ///
+    /// The AI is given no focused enemy (the target a player can tap to point Auto at), so it chooses the
+    /// target itself, as Auto does when none is set. The battle's own focus isn't read: it's a nullable
+    /// field, and the interop can't read one that's empty (it throws).
     /// </summary>
     static TurnAction AskAi(BattleContext context, BattleHero hero, IEnumerable<BattleSkill> skills)
     {
         var list = new Il2CppSystem.Collections.Generic.List<BattleSkill>();
         foreach (var skill in skills) list.Add(skill);
+        var noFocus = new Il2CppSystem.Nullable<int>(); // HasValue is false
 
         var aiRandom = context.GetRandom();
         var battleRandom = context.State.Random;
@@ -197,7 +248,7 @@ internal static class BattleActions
         try
         {
             return context.DecisionMaker.MakeDecision(context.State, context.Setup.Stage, hero,
-                list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<BattleSkill>>(), context.State.FocusedHeroId, true);
+                list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<BattleSkill>>(), noFocus, true);
         }
         finally
         {
@@ -237,11 +288,31 @@ internal static class BattleActions
 
     static float Between(float min, float max) => min + (float)random.NextDouble() * (max - min);
 
+    static string SkillName(TurnAction action) => GameData.SkillName(action.Skill.TypeId);
+
+    /// <summary>
+    /// The running Live Arena battle, from the battle screen that runs it; null while there is none
+    /// (the battle screen not shown yet, or its battle not set up). Each reason is logged when it first applies.
+    /// </summary>
+    static ClientLiveBattleMode LiveMode()
+    {
+        var view = GameState.BattleView;
+        var mode = GameState.IsAlive(view) ? view.Mode : null;
+        var live = mode?.TryCast<ClientLiveBattleMode>();
+        string waitingFor = !GameState.IsAlive(view) ? "the battle screen to open"
+                          : mode == null ? "the battle screen to start its battle"
+                          : live == null ? $"a live battle (this one is {mode.GetIl2CppType().Name})"
+                          : live.Context == null || live._generator == null ? "the battle to be set up"
+                          : null;
+        if (waitingFor != null && waitingFor != lastWaitingFor) Plugin.Logger.LogInfo("  battle: waiting for " + waitingFor);
+        lastWaitingFor = waitingFor;
+        return waitingFor == null ? live : null;
+    }
 
     public static void LogDiagnostics()
     {
-        var mode = GameState.LiveBattle?._mode;
-        if (!GameState.IsAlive(mode) || mode.Context == null) return;
+        var mode = LiveMode();
+        if (mode == null) return;
         var state = mode.Context.State;
         var hero = state.ActiveHero;
         Plugin.Logger.LogInfo($"  turns: playing={playing} gaveUp={gaveUp} step={step} key={turnKey} round={state.CurrentRound} turn={state.CurrentTurn} " +

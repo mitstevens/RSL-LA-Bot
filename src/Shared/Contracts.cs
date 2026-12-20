@@ -264,6 +264,7 @@ public static class DataPaths
     public static string Roster => Path.Combine(Dir, "roster.json");
     public static string Champions => Path.Combine(Dir, "champions.json");
     public static string RosterRequest => Path.Combine(Dir, "roster.request");
+    public static string Matches => Path.Combine(Dir, "matches.csv");
 }
 
 /// <summary>Small JSON file helpers. Writes are atomic so a reader never sees half a file.</summary>

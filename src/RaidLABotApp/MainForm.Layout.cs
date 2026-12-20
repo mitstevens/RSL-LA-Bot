@@ -99,7 +99,10 @@ public sealed partial class MainForm
         btnStop.Click += (_, _) => SendRunRequest(false);
 
         var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, Px(4), 0, 0) };
-        buttons.Controls.AddRange(new Control[] { btnStart, btnStop });
+        var history = new Button { Text = "Match history", Width = Px(115), Height = Px(36) };
+        history.Click += (_, _) => ShowMatchHistory();
+        tips.SetToolTip(history, "Wins and losses: overall, per champion, against each opponent champion, and every match");
+        buttons.Controls.AddRange(new Control[] { btnStart, btnStop, history });
 
         var footnote = new Label { Text = "Settings save automatically. F8 in game: start/stop.", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, Px(2), 3, 0) };
 

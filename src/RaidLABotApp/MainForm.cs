@@ -183,6 +183,12 @@ public sealed partial class MainForm : Form
         .DistinctBy(hero => hero.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
+    void ShowMatchHistory()
+    {
+        using var dialog = new MatchHistoryForm(DataPaths.Matches);
+        dialog.ShowDialog(this);
+    }
+
     void EditTeamTags()
     {
         using var dialog = new TeamTagsForm(settings, PickOrderChampions().Select(h => h.Name).ToList());
